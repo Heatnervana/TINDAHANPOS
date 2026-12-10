@@ -1,5 +1,5 @@
 // T028: training store isolation (AC-104, FR-012, FIS-13, OD-104, research R-12).
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEMO_ACCOUNTS, newUuidV7 } from '@tindahanpos/contracts';
 import { systemClock } from '@tindahanpos/domain';
@@ -105,25 +105,24 @@ describe('training store (AC-104)', () => {
   });
 });
 
+function realBus(root: string, extra: Partial<Parameters<typeof trainingCommands>[0]> = {}) {
+  const { storeId } = createStore(deps(root), newUuidV7(), setupPayload);
+  const db = open(path.join(root, 'stores', storeId, 'store.db'));
+  let removed = 0;
+  const bus = createBus({
+    db,
+    audit: new AuditWriter(db, systemClock),
+    handlers: trainingCommands({ ...deps(root), onTrainingRemoved: () => removed++, ...extra }),
+  });
+  const owner = { userId: newUuidV7(), role: 'owner' as const };
+  const call = (type: string, payload: unknown, actor?: CallContext['actor']) =>
+    bus.dispatch(
+      { opId: newUuidV7(), type, v: 1, payload },
+      { webContentsId: 1, ...(actor ? { actor } : {}) },
+    );
+  return { db, call, owner, removed: () => removed };
+}
 describe('training.reset and training.delete from the real store', () => {
-  function realBus(root: string) {
-    const { storeId } = createStore(deps(root), newUuidV7(), setupPayload);
-    const db = open(path.join(root, 'stores', storeId, 'store.db'));
-    let removed = 0;
-    const bus = createBus({
-      db,
-      audit: new AuditWriter(db, systemClock),
-      handlers: trainingCommands({ ...deps(root), onTrainingRemoved: () => removed++ }),
-    });
-    const owner = { userId: newUuidV7(), role: 'owner' as const };
-    const call = (type: string, payload: unknown, actor?: CallContext['actor']) =>
-      bus.dispatch(
-        { opId: newUuidV7(), type, v: 1, payload },
-        { webContentsId: 1, ...(actor ? { actor } : {}) },
-      );
-    return { db, call, owner, removed: () => removed };
-  }
-
   it('delete removes the training folder and is audited in the real store', () => {
     const root = tempDir();
     const { call, owner, db, removed } = realBus(root);
@@ -213,6 +212,79 @@ describe('training through the service host', () => {
       await send({ opId: newUuidV7(), type: 'setup.openTraining', v: 1, payload: {} }),
     ).toMatchObject({
       error: { code: 'PERMISSION_DENIED' },
+    });
+  });
+});
+
+describe('review fixes (training)', () => {
+  it('a reset whose new store cannot be built deletes nothing and audits nothing', () => {
+    const root = tempDir();
+    const before = openTrainingStore(deps(root));
+    const { call, owner, db } = realBus(root, {
+      onStep: (step) => {
+        if (step === 'migrated') throw new Error('disk full (simulated)');
+      },
+    });
+    expect(call('training.reset', { storeId: before.storeId }, owner)).toMatchObject({
+      status: 'error',
+      error: { code: 'INTERNAL' },
+    });
+    expect(readdirSync(path.join(root, 'training'))).toEqual([before.storeId]);
+    expect(
+      db.prepare("SELECT count(*) AS n FROM audit_entry WHERE event = 'training.reset'").get(),
+    ).toEqual({
+      n: 0,
+    });
+  });
+
+  it('a training store that cannot be opened is rebuilt (training data is disposable)', () => {
+    const root = tempDir();
+    const broken = newUuidV7();
+    mkdirSync(path.join(root, 'training', broken), { recursive: true });
+    writeFileSync(path.join(root, 'training', broken, 'store.db'), 'not a database'.repeat(200));
+    const opened = openTrainingStore(deps(root));
+    expect(opened.storeId).not.toBe(broken);
+    expect(readdirSync(path.join(root, 'training'))).toEqual([opened.storeId]);
+    expect(opened.demoAccounts).toHaveLength(3);
+  });
+
+  it('a training store written by a newer app is rebuilt too', () => {
+    const root = tempDir();
+    const first = openTrainingStore(deps(root));
+    const db = openStore(path.join(root, 'training', first.storeId, 'store.db'));
+    db.pragma('user_version = 99');
+    db.close();
+    const again = openTrainingStore(deps(root));
+    expect(again.storeId).not.toBe(first.storeId);
+    expect(readdirSync(path.join(root, 'training'))).toEqual([again.storeId]);
+  });
+
+  it('a retried setup.openTraining (same opId) returns the same store once training is open, and audits once', async () => {
+    const { send, dataDir } = await boot();
+    const opId = newUuidV7();
+    const first = await send({ opId, type: 'setup.openTraining', v: 1, payload: {} });
+    const retry = await send({ opId, type: 'setup.openTraining', v: 1, payload: {} });
+    expect(first).toMatchObject({ opId, status: 'ok' });
+    expect(retry).toEqual(first);
+    const storeId = (first.result as { storeId: string }).storeId;
+    const db = openStore(path.join(dataDir, 'training', storeId, 'store.db'), { readonly: true });
+    onCleanup(() => db.close());
+    expect(
+      db.prepare("SELECT count(*) AS n FROM audit_entry WHERE event = 'training.opened'").get(),
+    ).toEqual({ n: 1 });
+  });
+
+  it('the same opId after a restart reopens without a second training.opened entry', async () => {
+    const root = tempDir();
+    const opId = newUuidV7();
+    const a = openTrainingStore(deps(root), opId);
+    const b = openTrainingStore(deps(root), opId);
+    expect(b.storeId).toBe(a.storeId);
+    const db = open(path.join(root, 'training', a.storeId, 'store.db'));
+    expect(
+      db.prepare("SELECT count(*) AS n FROM audit_entry WHERE event = 'training.opened'").get(),
+    ).toEqual({
+      n: 1,
     });
   });
 });

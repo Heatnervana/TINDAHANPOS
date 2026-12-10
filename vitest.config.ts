@@ -20,6 +20,14 @@ export default defineConfig({
       pkg('store-sqlite'),
       {
         test: {
+          name: 'desktop',
+          root: 'apps/desktop',
+          include: ['src/renderer/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+      {
+        test: {
           name: 'tools',
           root: 'tools',
           include: ['**/test/**/*.test.ts'],

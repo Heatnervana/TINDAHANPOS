@@ -3,7 +3,7 @@
 **Updated**: 2026-12-10 · **Phase**: S1 in progress. Phases 1–2 done; **Phase 3 (US1 setup, T026–T033) done in the dev build**; Phase 4 (US2 accounts) next.
 
 ## Current task
-Phase 3 (US1) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)): first-run setup with the R-4 pending folder → atomic rename → machine.json, the recovery code shown once, the training store with its banner and demo accounts, app.status modes, and restart to the sign-in list. 147 unit tests, 8 e2e and the setup fault harness (140 kills) pass.
+Phase 3 (US1) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)): first-run setup with the R-4 pending folder → atomic rename → machine.json, the recovery code shown once, the training store with its banner and demo accounts, app.status modes, and restart to the sign-in list. After the code review (9 findings, all fixed): 158 unit tests, 8 e2e and the setup fault harness (160 kills) pass.
 
 **Next:** Phase 4 / US2 (accounts and sessions), tests first (T035–T038).
 
@@ -66,7 +66,7 @@ Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-reco
 | Spikes SPK-01, 05, 15 (gate G-A) | **Passed on the dev PC 2026-12-10** with 5 design amendments (ADR-0001 § Amendments; evidence in `specs/001-store-foundation/evidence/`) | Per-machine install done and passed (2026-12-10). Repeat on clean Win 10/11 VMs; then T004 accepts the ADR-0001 core stack. The spike is still installed: remove it with Apps & features → "TindahanPOS Spike" |
 | Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Elevated install of `apps/desktop/release/TindahanPOS-Setup-0.1.0.exe` (needs the owner's UAC OK), then check the `%PROGRAMDATA%\TindahanPOS` ACL and keep-on-uninstall |
 | Phase 2 foundation (T011–T025) | **Done 2026-12-10**: 97 unit/integration tests and 5 e2e pass (after the review fixes); `npm run verify` exit 0 ([evidence](../specs/001-store-foundation/evidence/phase2.md)) | – |
-| Phase 3 US1 (T026–T033) | **Done in the dev build 2026-12-10**: 147 tests, 8 e2e, `npm run fault` 8 passed ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)) | T034/T027b on ENV-A; owner sign-in after setup with US2 |
+| Phase 3 US1 (T026–T033) | **Done in the dev build 2026-12-10**, reviewed and fixed: 158 tests, 8 e2e, `npm run fault` 9 passed ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)) | T034/T027b on ENV-A; owner sign-in after setup with US2 |
 | Other spikes | Planned, not run | SPK-03 (T076) next; printing spikes before S2 |
 | Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |
 | Impeccable engine binary | Git-ignored (25 MB) | After a fresh clone, restore it per tooling §7 |

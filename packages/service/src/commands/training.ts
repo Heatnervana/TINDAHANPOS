@@ -91,29 +91,53 @@ function seedTraining(deps: StoreDeps, storeId: string) {
   };
 }
 
-/**
- * Opens the training store, creating it on first use. There is at most one; opening again returns
- * the same store, so a retried setup.openTraining never makes a second one.
- */
-export function openTrainingStore(deps: StoreDeps): OpenedTraining {
-  const dir = trainingDir(deps.root);
-  let storeId = storeFolders(dir)[0];
-  if (!storeId) {
-    storeId = newUuidV7(deps.clock.nowMs());
-    buildStore(deps, dir, storeId, seedTraining(deps, storeId));
-  }
+/** The answer to setup.openTraining for an open training store. */
+export function trainingView(db: Db, storeId: string): OpenedTraining {
+  return { storeId, demoAccounts: demoAccountsOf(db) };
+}
+
+function openExisting(deps: StoreDeps, storeId: string, opId: string | undefined): OpenedTraining {
   const db = openStore(trainingStoreFile(deps.root, storeId));
   try {
     migrate(db, { appVersion: deps.appVersion, nowUtc: () => nowIso(deps.clock) });
-    new AuditWriter(db, deps.clock).append({
-      event: 'training.opened',
-      result: 'ok',
-      target: `store:${storeId}`,
-    });
-    return { storeId, demoAccounts: demoAccountsOf(db) };
+    // One entry per user intent: a retry with the same opId (even after a restart) adds nothing.
+    const seen =
+      opId !== undefined &&
+      db
+        .prepare("SELECT 1 FROM audit_entry WHERE event = 'training.opened' AND op_id = ?")
+        .get(opId) !== undefined;
+    if (!seen) {
+      new AuditWriter(db, deps.clock).append({
+        event: 'training.opened',
+        result: 'ok',
+        target: `store:${storeId}`,
+        opId: opId ?? null,
+      });
+    }
+    return trainingView(db, storeId);
   } finally {
     db.close();
   }
+}
+
+/**
+ * Opens the training store, creating it on first use. There is at most one; opening again returns
+ * the same store, so a retried setup.openTraining never makes a second one. Training data is
+ * synthetic and disposable: a training store that cannot be opened (damaged, or written by a newer
+ * app) is deleted and rebuilt instead of blocking training.
+ */
+export function openTrainingStore(deps: StoreDeps, opId?: string): OpenedTraining {
+  const dir = trainingDir(deps.root);
+  for (const storeId of storeFolders(dir)) {
+    try {
+      return openExisting(deps, storeId, opId);
+    } catch {
+      rmSync(path.join(dir, storeId), { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+  const storeId = newUuidV7(deps.clock.nowMs());
+  buildStore(deps, dir, storeId, seedTraining(deps, storeId));
+  return openExisting(deps, storeId, opId);
 }
 
 function requireManager(ctx: CallContext): string {
@@ -158,10 +182,10 @@ export function trainingCommands(deps: TrainingCommandDeps) {
       type: 'setup.openTraining',
       kind: 'W',
       payload: COMMANDS['setup.openTraining'].payload,
-      execute: ({ db, ctx }) => {
+      execute: ({ db, ctx, opId }) => {
         requireManager(ctx);
         assertTrainingAvailable(fiscalStatus(db));
-        const opened = openTrainingStore(deps);
+        const opened = openTrainingStore(deps, opId);
         deps.onTrainingOpened?.(opened);
         return opened;
       },
@@ -192,15 +216,27 @@ export function trainingCommands(deps: TrainingCommandDeps) {
         const actor = requireManager(ctx);
         assertTrainingAvailable(fiscalStatus(db));
         const folder = existing(payload.storeId);
+        // Build the new store first: if that fails, nothing has been deleted and the audit entry
+        // rolls back with the command. Deleting the old store is the last step.
+        const fresh = newUuidV7(deps.clock.nowMs());
+        const freshFolder = buildStore(
+          deps,
+          trainingDir(deps.root),
+          fresh,
+          seedTraining(deps, fresh),
+        );
         audit({
           event: 'training.reset',
           result: 'ok',
           actorUserId: actor,
           target: `store:${payload.storeId}`,
         });
-        remove(folder, payload.storeId);
-        const fresh = newUuidV7(deps.clock.nowMs());
-        buildStore(deps, trainingDir(deps.root), fresh, seedTraining(deps, fresh));
+        try {
+          remove(folder, payload.storeId);
+        } catch (e) {
+          rmSync(freshFolder, { recursive: true, force: true, maxRetries: 3 });
+          throw e;
+        }
         return {};
       },
     }),

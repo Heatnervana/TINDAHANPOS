@@ -16,7 +16,14 @@ export interface StoreDeps {
   onStep?: (step: BuildStep) => void;
 }
 
-export type BuildStep = 'pending' | 'migrated' | 'committed' | 'closed' | 'renamed' | 'configured';
+export type BuildStep =
+  | 'pending'
+  | 'migrated'
+  | 'filled' // all rows written, transaction not yet committed
+  | 'committed'
+  | 'closed'
+  | 'renamed'
+  | 'configured';
 
 export function nowIso(clock: Clock): string {
   return new Date(clock.nowMs()).toISOString();
@@ -38,7 +45,10 @@ export function buildStore(
     try {
       migrate(db, { appVersion: deps.appVersion, nowUtc: () => nowIso(deps.clock) });
       deps.onStep?.('migrated');
-      withImmediate(db, () => fill(db));
+      withImmediate(db, () => {
+        fill(db);
+        deps.onStep?.('filled');
+      });
       deps.onStep?.('committed');
       db.pragma('wal_checkpoint(TRUNCATE)');
     } finally {

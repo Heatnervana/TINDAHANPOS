@@ -47,8 +47,10 @@ export interface UserSummary {
 export function errorText(error: CommandError): string {
   switch (error.code) {
     case 'SERVICE_UNAVAILABLE':
+      // The request may or may not have been carried out; retrying with the same opId is safe.
+      return 'The store service did not answer. Try again: it will not be done twice.';
     case 'INTERNAL':
-      return 'The store service did not answer. Nothing was saved. Try again.';
+      return 'Something went wrong in the store service. Nothing was saved. Try again.';
     case 'DISK_CRITICAL':
       return 'The disk is almost full. Free some space, then try again. Nothing was saved.';
     case 'ALREADY_SET_UP':

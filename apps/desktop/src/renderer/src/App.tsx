@@ -23,7 +23,7 @@ type View =
   | { kind: 'status'; status: AppStatus }
   | { kind: 'setup' }
   | { kind: 'recoveryCode'; code: string; businessName: string }
-  | { kind: 'home'; businessName: string };
+  | { kind: 'home'; businessName: string; codeAlreadyShown?: boolean };
 
 export function App() {
   const [view, setView] = useState<View>({ kind: 'loading' });
@@ -98,8 +98,16 @@ export function App() {
           <SetupWizard
             onCancel={showStatus}
             onCreated={(code, businessName) => {
-              void refresh();
-              setView({ kind: 'recoveryCode', code, businessName });
+              // Only the footer status is refreshed here: a failed status query must never replace
+              // the one-time recovery code before the owner has written it down.
+              void query<AppStatus>('app.status').then((r) => {
+                if (r.ok) setStatus(r.result);
+              });
+              setView(
+                code
+                  ? { kind: 'recoveryCode', code, businessName }
+                  : { kind: 'home', businessName, codeAlreadyShown: true },
+              );
             }}
           />
         );
@@ -116,6 +124,12 @@ export function App() {
             <p data-testid="home">
               Your store is set up. Selling and accounts arrive in the next builds.
             </p>
+            {view.codeAlreadyShown && (
+              <p data-testid="code-already-shown">
+                The recovery code for this store was already issued and is not shown again. If you
+                did not write it down, sign in as the owner and get a new code.
+              </p>
+            )}
           </Screen>
         );
       case 'status':

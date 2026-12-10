@@ -2,6 +2,7 @@
 // the last step succeeds; cancelling or closing the app discards the values (AC-103).
 import { password as passwordRule, username as usernameRule } from '@tindahanpos/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { readCreated } from '../../lib/outcome.ts';
 import { errorText, Intent } from '../../lib/pos.ts';
 import { Button, Message, Screen, TextField } from '../../ui/controls.tsx';
 import type { SetupValues } from './types.ts';
@@ -61,7 +62,8 @@ export function SetupWizard({
   onCreated,
 }: {
   onCancel: () => void;
-  onCreated: (recoveryCode: string, businessName: string) => void;
+  /** `recoveryCode` is null when the answer was a replay (the code was already issued). */
+  onCreated: (recoveryCode: string | null, businessName: string) => void;
 }) {
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<SetupValues>(EMPTY);
@@ -97,7 +99,7 @@ export function SetupWizard({
     }
     setBusy(true);
     const tin = values.tin.trim();
-    const r = await intent.send<{ storeId: string; recoveryCode: string }>('setup.createStore', {
+    const r = await intent.send<unknown>('setup.createStore', {
       business: { name: values.businessName, address: values.address, ...(tin ? { tin } : {}) },
       register: { name: values.registerName, number: Number(values.registerNumber) },
       owner: {
@@ -107,8 +109,13 @@ export function SetupWizard({
       },
     });
     setBusy(false);
-    if (r.ok) onCreated(r.result.recoveryCode, values.businessName.trim());
-    else setFormError(errorText(r.error));
+    if (r.ok) {
+      const created = readCreated(r.result);
+      onCreated(
+        created.kind === 'created' ? created.recoveryCode : null,
+        values.businessName.trim(),
+      );
+    } else setFormError(errorText(r.error));
   }
 
   const back = () => (step === 0 ? onCancel() : setStep(step - 1));

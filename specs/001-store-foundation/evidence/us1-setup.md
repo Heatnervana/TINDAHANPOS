@@ -7,9 +7,9 @@ Scope: T026, T027, T028, T029, T030, T031, T032, T033. **Not covered here:** T02
 
 | Check | Command | Result |
 |---|---|---|
-| Typecheck, lint, format, unit tests | `npm run verify` | exit 0 · 19 files · **147 tests passed** (97 before Phase 3) |
+| Typecheck, lint, format, unit tests | `npm run verify` | exit 0 · 20 files · **158 tests passed** (97 before Phase 3; 147 at the Phase 3 commit, +11 from the review fixes). Run twice in a row, both green |
 | E2E (real Electron app, unpackaged build) | `npm run e2e` | **8 passed** (5 shell + 3 US1) |
-| Setup fault harness | `npm run fault` | **8 passed** in 86 s: 1 baseline + 6 R-4 steps × 20 kills + 20 kills at random moments |
+| Setup fault harness | `npm run fault` | **9 passed** in about 100 s: 1 baseline + 7 R-4 steps × 20 kills (one inside the SQLite transaction) + 20 kills at random moments |
 | Installer | `npm run dist` | exit 0 · `TindahanPOS-Setup-0.1.0.exe` 122,415,772 bytes |
 
 ## Tests added
@@ -33,7 +33,8 @@ Scope: T026, T027, T028, T029, T030, T031, T032, T033. **Not covered here:** T02
 
 ## T027 fault harness (AC-103, SC-003)
 - `npm run fault` (`vitest.fault.config.ts`, kept out of `npm test` because it takes about 90 s). The child (`tools/fault/setup-child.ts`) is bundled with Vite so the workspace TypeScript and the `?raw` SQL run in plain Node.
-- The child is hard-killed (`SIGKILL` = TerminateProcess) as each R-4 step completes: `pending`, `migrated`, `committed`, `closed`, `renamed`, `configured`, 20 times each, plus 20 kills at random times within a measured setup run. Child processes do not share a SQLite connection, so the Phase 2 lock anomaly does not apply.
+- The child is hard-killed (`SIGKILL` = TerminateProcess) as each R-4 step completes: `pending`, `migrated`, `filled` (all rows written, **inside the transaction before COMMIT**), `committed`, `closed`, `renamed`, `configured`, 20 times each. Then 20 kills at random moments, timed from the child's own start marker and spread from just before `pending` to just after `configured` in a measured run. Child processes do not share a SQLite connection, so the Phase 2 lock anomaly does not apply.
+- The child writes a marker per step, so the run prints where each random kill landed. Two runs: `{after start: 7, after pending: 5, after migrated: 1, after committed: 2, after renamed: 2, completed: 3}` and `{after start: 4, after pending: 4, after committed: 1, after renamed: 2, completed: 9}`. "after start" means during the password hashing, before the store folder exists. The test requires the kills to spread over at least 3 places. The in-transaction case is covered every time by the `filled` step, not by chance.
 - After each kill the startup rules run (delete `.pending-*`, read `machine.json`), then: no `.pending-` remains; **every folder under a final name is a complete store** (integrity_check ok, 1 store_meta with setup_completed, 1 active register, 1 active owner, 1 open recovery code, 1 `store.created`, 1 operation result, audit chain valid); machine.json names an existing store or is absent. When no store is active, setup is run again and must complete.
 - Expected outcomes held: kills before the rename leave no store; a kill after `configured` leaves the active store.
 - **Limit**: a process kill is not a power cut (Windows still flushes its cache). T027b repeats this as a VM power-off on ENV-A.
@@ -46,6 +47,22 @@ Scope: T026, T027, T028, T029, T030, T031, T032, T033. **Not covered here:** T02
 Found by the e2e and fixed:
 - **Focus bug**: after a failed step check the wizard tried to focus the first invalid field before React had rendered it as invalid. Focus now moves in an effect after render.
 - **No design tokens applied** (seen in screenshots, not by any test): a comment in `tokens.css` contained `bg-*/`, which closed the comment early, so the whole `@theme` block was dropped. The build only printed a CSS warning. Fixed; the built CSS now has the token utilities. *Follow-up worth considering: fail the build on CSS warnings.*
+
+## Review fixes (code review of 7124149, 9 findings, all fixed)
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | The setup screen crashed (blank window) when a retry got the replayed result, which has no recovery code; the error text also said "Nothing was saved" when the service had not answered | `readCreated` handles the replay; the owner is told the code was already issued and how to get a new one. SERVICE_UNAVAILABLE now says "Try again: it will not be done twice"; only INTERNAL says nothing was saved | `apps/desktop/src/renderer/lib/outcome.test.ts` (new `desktop` vitest project) |
+| 2 | A retried `setup.openTraining` with the same opId got NOT_ALLOWED_IN_MODE after the switch to training | In training mode the host answers it with the open training store | training.test.ts "retried setup.openTraining" |
+| 3 | `training.reset` deleted the old store before building the new one, so a failed build left a deletion with no audit entry | The new store is built first; deleting the old one is the last step (and a failed delete removes the new one) | training.test.ts "reset whose new store cannot be built" |
+| 4 | A training store that could not be opened put the whole app in recovery, or gave INTERNAL forever | Opening a store no longer touches the open one until it succeeds; a broken or newer training store is deleted and rebuilt; a failure answers TRAINING_UNAVAILABLE and keeps the mode | training.test.ts "cannot be opened is rebuilt", "newer app is rebuilt" |
+| 5 | Each retry of opening training added another `training.opened` entry | The entry carries the opId and is written once per opId, also across restarts | training.test.ts "audits once", "after a restart" |
+| 6 | A failed status query right after setup replaced the one-time recovery code screen | After setup only the footer status is refreshed, never the view | Not covered by an automated test (renderer state); checked by reading the code |
+| 7 | `verifySecret` accepted scrypt costs up to about 4 GiB from a stored hash | Cost capped at logN ≤ 17, r ≤ 16, p ≤ 2 | secrets.test.ts "refuses costs far above" |
+| 8 | The random-kill coverage claim was not backed by data | In-transaction kill step, aimed random kills, landing report (above) | fault harness |
+| 9 | The secret-field guard only matched 7 names and plain objects | It now matches pin, passphrase and similar names and the shared secret schemas, and walks unions, arrays, records and pipes | commands.test.ts "detector finds secrets" (the old walker had no union, array or record handling, so it could not have found these; it was replaced rather than run against the probe) |
+
+Test-first for the fixes: the new tests ran before the code changes. **7 failed** as intended (5 training, 1 scrypt cap, plus the renderer test file, which could not load without `outcome.ts`). Two older tests (setup host replay, training delete) also failed in that one parallel run and passed when run alone and in every run since (two full `npm run verify` runs). They are probably slow scrypt-heavy tests under load; watch for timeouts.
 
 ## Design notes and deviations
 1. **AC-102 "the owner is signed in" is partial.** Sessions and `auth.signIn` are US2. Setup ends on a "store is set up" home screen; after a restart the sign-in screen lists the owner, but signing in is not possible yet (the screen says so). US2's renderer work must sign the owner in straight after setup (the password is still in memory at that point).

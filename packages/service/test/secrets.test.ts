@@ -23,6 +23,15 @@ describe('secret hashing', () => {
     expect(verifySecret('x', 'plain-text')).toBe(false);
     expect(verifySecret('x', 'scrypt$4$1$1$AAAA$AAAA')).toBe(false); // below the minimum cost
   });
+
+  it('refuses costs far above the current parameters (a tampered row must not exhaust memory)', () => {
+    const [, , , , salt, key] = hashSecret('pw-12345').split('$');
+    const started = performance.now();
+    expect(verifySecret('pw-12345', `scrypt$20$32$4$${salt}$${key}`)).toBe(false);
+    expect(verifySecret('pw-12345', `scrypt$15$64$1$${salt}$${key}`)).toBe(false);
+    expect(verifySecret('pw-12345', `scrypt$15$8$8$${salt}$${key}`)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });
 
 describe('recovery codes', () => {

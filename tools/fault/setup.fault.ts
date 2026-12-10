@@ -1,6 +1,8 @@
 // T027: interrupted first-run setup (AC-103, SC-003; research R-4). `npm run fault`.
-// A child process runs setup and is killed 20 times at each R-4 step, then 20 more times at random
-// moments (which also lands inside the SQLite transaction). After every kill the startup rules run
+// A child process runs setup and is killed 20 times at each R-4 step (one of them, `filled`, is
+// inside the SQLite transaction, before COMMIT), then 20 more times at random moments between the
+// first and last step of a measured run. The child writes a marker per step, so the report says
+// where each random kill landed. After every kill the startup rules run
 // (delete .pending-*, read machine.json) and the result must be one of:
 //   - no active store, and setup can start again from the beginning; or
 //   - an active store that is complete (store, register, owner, recovery code, audit, op result).
@@ -8,7 +10,7 @@
 // A process kill is not a power cut: the OS still flushes its cache. T027b repeats this as a VM
 // power-off on ENV-A.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openStore, verifyChain } from '@tindahanpos/store-sqlite';
@@ -17,7 +19,16 @@ import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const CYCLES = 20;
-const STEPS: BuildStep[] = ['pending', 'migrated', 'committed', 'closed', 'renamed', 'configured'];
+const STEPS: BuildStep[] = [
+  'pending',
+  'migrated',
+  'filled',
+  'committed',
+  'closed',
+  'renamed',
+  'configured',
+];
+const BEFORE_RENAME = new Set<string>(['pending', 'migrated', 'filled', 'committed', 'closed']);
 const repo = path.resolve(import.meta.dirname, '../..');
 const work = mkdtempSync(path.join(tmpdir(), 'tindahanpos-fault-'));
 const childFile = path.join(repo, 'node_modules', '.cache', 'tindahanpos-fault', 'setup-child.mjs');
@@ -43,22 +54,31 @@ afterAll(() => rmSync(work, { recursive: true, force: true, maxRetries: 3 }));
 interface Run {
   code: number | null;
   stdout: string;
-  ms: number;
+  /** Steps the child reached, with their time in ms after the spawn. */
+  steps: Array<{ step: string; at: number }>;
 }
+
+let runs = 0;
 
 function runChild(root: string, killAt: BuildStep | 'none', killAfterMs?: number): Promise<Run> {
   return new Promise((resolve, reject) => {
-    const started = performance.now();
-    const child = spawn(process.execPath, [childFile, root, killAt], {
+    const spawnedAt = Date.now();
+    const markers = path.join(work, `markers-${++runs}.txt`);
+    const child = spawn(process.execPath, [childFile, root, killAt, markers], {
       cwd: repo,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (d: Buffer) => (stdout += d.toString()));
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    child.stdout.on('data', (d: Buffer) => {
+      stdout += d.toString();
+      // Random kills are timed from the child's own start, so Node's start-up time does not blur them.
+      if (killAfterMs !== undefined && !timer && stdout.includes('started')) {
+        timer = setTimeout(() => child.kill('SIGKILL'), killAfterMs);
+      }
+    });
     child.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
-    const timer =
-      killAfterMs === undefined ? null : setTimeout(() => child.kill('SIGKILL'), killAfterMs);
     child.on('error', reject);
     child.on('close', (code) => {
       if (timer) clearTimeout(timer);
@@ -66,7 +86,16 @@ function runChild(root: string, killAt: BuildStep | 'none', killAfterMs?: number
         reject(new Error(`child failed (${code}): ${stderr}`));
         return;
       }
-      resolve({ code, stdout, ms: performance.now() - started });
+      const steps = existsSync(markers)
+        ? readFileSync(markers, 'utf8')
+            .trim()
+            .split('\n')
+            .map((line) => {
+              const [step = '', at = '0'] = line.split(' ');
+              return { step, at: Number(at) - spawnedAt };
+            })
+        : [];
+      resolve({ code, stdout, steps });
     });
   });
 }
@@ -120,8 +149,7 @@ describe('setup interrupted at each R-4 step (AC-103, SC-003)', () => {
         expect(run.stdout).not.toContain('completed');
         const active = checkAfterCrash(root);
         // Before the rename nothing exists; after machine.json is written the store is active.
-        if (['pending', 'migrated', 'committed', 'closed'].includes(step))
-          expect(active).toBe(false);
+        if (BEFORE_RENAME.has(step)) expect(active).toBe(false);
         if (step === 'configured') expect(active).toBe(true);
         tally[active ? 'active' : 'restart']++;
         // Setup can always run again from the beginning when no store is active.
@@ -134,12 +162,27 @@ describe('setup interrupted at each R-4 step (AC-103, SC-003)', () => {
   }
 
   it(`killed at a random moment ${CYCLES}× leaves no partial store`, async () => {
+    // Aim the kills at setup itself: from just before the first step to just after the last one,
+    // measured from the child's start marker.
     const calibration = await runChild(mkdtempSync(path.join(work, 'cal-')), 'none');
+    const at = (step: string) =>
+      (calibration.steps.find((s) => s.step === step)?.at ?? 0) -
+      (calibration.steps.find((s) => s.step === 'start')?.at ?? 0);
+    const from = Math.max(0, at('pending') - 30);
+    const to = at('configured') + 10;
+    const landed: Record<string, number> = {};
     for (let i = 0; i < CYCLES; i++) {
       const root = mkdtempSync(path.join(work, 'random-'));
-      await runChild(root, 'none', Math.random() * calibration.ms);
+      const run = await runChild(root, 'none', from + Math.random() * (to - from));
+      const last = run.steps.at(-1)?.step ?? 'none';
+      const where = run.stdout.includes('completed') ? 'completed' : `after ${last}`;
+      landed[where] = (landed[where] ?? 0) + 1;
       tally[checkAfterCrash(root) ? 'active' : 'restart']++;
     }
-    console.info(`fault tally: ${JSON.stringify(tally)}`);
+    console.info(
+      `random kills landed: ${JSON.stringify(landed)}; outcomes: ${JSON.stringify(tally)}`,
+    );
+    // The kills must spread over setup, not all hit one moment.
+    expect(Object.keys(landed).length).toBeGreaterThanOrEqual(3);
   }, 300_000);
 });

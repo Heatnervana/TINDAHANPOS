@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   AUDIT_EVENT_CODES,
   COMMAND_KINDS,
@@ -12,6 +13,9 @@ import {
   isUuidV7,
   newUuidV7,
   parseRequest,
+  password,
+  pin,
+  secret,
 } from '../src/index.ts';
 
 const doc = readFileSync(
@@ -220,18 +224,55 @@ describe('UUIDv7 after a clock correction (review fix)', () => {
 });
 
 describe('secret fields are declared (never hashed, logged or stored)', () => {
-  const SECRET_NAME = /^(password|secret|newPassword|newSecret|current|next|recoveryCode)$/;
+  // By name (any casing of these words) or by schema: the shared secret primitives.
+  const SECRET_NAME = /(password|secret|passphrase|pin|recoverycode|^current$|^next$)/i;
+  const SECRET_SCHEMAS = new Set<unknown>([secret, password, pin]);
 
-  function secretPaths(schema: unknown, at: string[] = []): string[][] {
-    const shape = (schema as { shape?: Record<string, unknown> }).shape;
-    if (!shape) {
-      const inner = (schema as { unwrap?: () => unknown }).unwrap?.();
-      return inner ? secretPaths(inner, at) : [];
-    }
-    return Object.entries(shape).flatMap(([k, v]) =>
-      SECRET_NAME.test(k) ? [[...at, k]] : secretPaths(v, [...at, k]),
-    );
+  interface Def {
+    type?: string;
+    shape?: Record<string, unknown>;
+    options?: unknown[];
+    element?: unknown;
+    valueType?: unknown;
+    innerType?: unknown;
+    in?: unknown;
+    out?: unknown;
   }
+  const defOf = (s: unknown) => (s as { _zod?: { def?: Def } })._zod?.def ?? {};
+
+  /** Every path to a secret-looking field; `[]` marks an array element, `{}` a record value. */
+  function secretPaths(schema: unknown, at: string[] = []): string[][] {
+    const def = defOf(schema);
+    const shape = (schema as { shape?: Record<string, unknown> }).shape ?? def.shape;
+    if (def.type === 'object' && shape) {
+      return Object.entries(shape).flatMap(([k, v]) =>
+        SECRET_NAME.test(k) || SECRET_SCHEMAS.has(v) ? [[...at, k]] : secretPaths(v, [...at, k]),
+      );
+    }
+    if (def.type === 'union') return (def.options ?? []).flatMap((o) => secretPaths(o, at));
+    if (def.type === 'array') return secretPaths(def.element, [...at, '[]']);
+    if (def.type === 'record') return secretPaths(def.valueType, [...at, '{}']);
+    if (def.type === 'pipe') return [...secretPaths(def.in, at), ...secretPaths(def.out, at)];
+    if (def.innerType) return secretPaths(def.innerType, at);
+    return [];
+  }
+
+  it('the detector finds secrets by name or schema inside unions, arrays and records', () => {
+    const probe = z.strictObject({
+      a: z.union([
+        z.strictObject({ backupPassphrase: z.string() }),
+        z.strictObject({ b: z.string() }),
+      ]),
+      list: z.array(z.strictObject({ approverPin: z.string() })).optional(),
+      map: z.record(z.string(), z.strictObject({ token: secret })),
+      plain: z.string(),
+    });
+    expect(
+      secretPaths(probe)
+        .map((p) => p.join('.'))
+        .sort(),
+    ).toEqual(['a.backupPassphrase', 'list.[].approverPin', 'map.{}.token']);
+  });
 
   it('lists every secret-looking payload field in SECRET_PATHS', () => {
     for (const type of COMMAND_TYPES) {

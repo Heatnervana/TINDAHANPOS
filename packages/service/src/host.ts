@@ -37,7 +37,7 @@ import {
 } from './commands/app-status.ts';
 import type { StoreDeps } from './commands/build-store.ts';
 import { createStore, setupWhenReady } from './commands/setup.ts';
-import { openTrainingStore, trainingCommands } from './commands/training.ts';
+import { openTrainingStore, trainingCommands, trainingView } from './commands/training.ts';
 import { acquireInstanceLock } from './instance-lock.ts';
 import { Rejection } from './rejection.ts';
 import {
@@ -81,6 +81,7 @@ export interface ServiceHost {
 const DISK_POLL_MS = 10_000;
 
 interface OpenedStore {
+  file: string;
   storeId: string;
   kind: 'real' | 'training';
   businessName: string;
@@ -209,34 +210,42 @@ export function startServiceHost(
     ] as CommandHandler[];
   }
 
+  type Attached =
+    | { ok: true; store: OpenedStore; schema: number }
+    | { ok: false; mode: 'recovery' | 'upgradeFailed'; errorName: string; schema: number | null };
+
   /**
-   * Opens a store and migrates it (the full startup sequence with integrity check and snapshot is
-   * T048). Failures leave the data untouched and put the service in recovery or upgradeFailed.
+   * Opens a store and migrates it, without touching the store that is open now (the full startup
+   * sequence with integrity check and snapshot is T048). On failure the data is left untouched.
    */
-  function open(file: string, kind: 'real' | 'training'): void {
-    closeCurrent();
-    if (!existsSync(file)) return setMode('recovery', { errorName: 'StoreMissing' });
+  function attach(file: string, kind: 'real' | 'training'): Attached {
+    if (!existsSync(file))
+      return { ok: false, mode: 'recovery', errorName: 'StoreMissing', schema: null };
     let db: Db;
     try {
       db = openStore(file);
     } catch (e) {
-      return setMode('recovery', { errorName: (e as Error).name });
+      return { ok: false, mode: 'recovery', errorName: (e as Error).name, schema: null };
     }
     try {
       migrate(db, { appVersion: config?.appVersion ?? 'unknown' });
     } catch (e) {
-      schema = safeVersion(db);
+      const version = safeVersion(db);
       db.close();
       const failed = e instanceof MigrationError && e.code === 'MIGRATION_FAILED';
-      return setMode(failed ? 'upgradeFailed' : 'recovery', { errorName: (e as Error).name });
+      return {
+        ok: false,
+        mode: failed ? 'upgradeFailed' : 'recovery',
+        errorName: (e as Error).name,
+        schema: version,
+      };
     }
     const meta = db.prepare('SELECT store_id, kind, business_name FROM store_meta').get() as
       { store_id: string; kind: string; business_name: string } | undefined;
     if (!meta || meta.kind !== kind) {
       db.close();
-      return setMode('recovery', { errorName: 'StoreMetaMismatch' });
+      return { ok: false, mode: 'recovery', errorName: 'StoreMetaMismatch', schema: null };
     }
-    schema = schemaVersion(db);
     const bus = createBus({
       db,
       audit: new AuditWriter(db, clock),
@@ -250,9 +259,27 @@ export function startServiceHost(
           stack: (error as Error).stack ?? null,
         }),
     });
-    current = { storeId: meta.store_id, kind, businessName: meta.business_name, db, bus };
-    if (config) disk = fileSystemDiskMonitor(config.dataDir, file, nowMs);
-    setMode(kind === 'real' ? 'ready' : 'training');
+    return {
+      ok: true,
+      store: { file, storeId: meta.store_id, kind, businessName: meta.business_name, db, bus },
+      schema: schemaVersion(db),
+    };
+  }
+
+  function activate(attached: Extract<Attached, { ok: true }>): void {
+    closeCurrent();
+    current = attached.store;
+    schema = attached.schema;
+    if (config) disk = fileSystemDiskMonitor(config.dataDir, attached.store.file, nowMs);
+    setMode(attached.store.kind === 'real' ? 'ready' : 'training');
+  }
+
+  function openReal(file: string): void {
+    const attached = attach(file, 'real');
+    if (attached.ok) return activate(attached);
+    closeCurrent();
+    schema = attached.schema;
+    setMode(attached.mode, { errorName: attached.errorName });
   }
 
   function loadActiveStore(): void {
@@ -268,11 +295,19 @@ export function startServiceHost(
       closeCurrent();
       return setMode('noStore');
     }
-    open(realStoreFile(config.dataDir, active.activeStoreId), 'real');
+    openReal(realStoreFile(config.dataDir, active.activeStoreId));
   }
 
-  function openTraining(storeId: string): void {
-    if (config) open(trainingStoreFile(config.dataDir, storeId), 'training');
+  /** Switches to the training store. A failure keeps the current mode (training is disposable). */
+  function openTraining(storeId: string): boolean {
+    if (!config) return false;
+    const attached = attach(trainingStoreFile(config.dataDir, storeId), 'training');
+    if (!attached.ok) {
+      log?.warn('training store could not be opened', { errorName: attached.errorName });
+      return false;
+    }
+    activate(attached);
+    return true;
   }
 
   /** Before a store is open only status queries, setup and training run. */
@@ -296,8 +331,10 @@ export function startServiceHost(
             return { opId, status: 'ok', result: created };
           }
           // Opening training again returns the same store, so a retry never makes a second one.
-          const opened = openTrainingStore(storeDeps());
-          openTraining(opened.storeId);
+          const opened = openTrainingStore(storeDeps(), opId);
+          if (!openTraining(opened.storeId)) {
+            throw new Rejection('TRAINING_UNAVAILABLE', 'The training store could not be opened');
+          }
           return { opId, status: 'ok', result: opened };
         }
       }
@@ -314,6 +351,18 @@ export function startServiceHost(
     if (!env.ok)
       return { ...(env.opId ? { opId: env.opId } : {}), status: 'rejected', error: env.error };
     if (!current) return dispatchWithoutStore(env.request);
+    // A retried setup.openTraining that arrives after the switch gets the same answer again.
+    if (
+      current.kind === 'training' &&
+      env.request.type === 'setup.openTraining' &&
+      env.request.opId
+    ) {
+      return {
+        opId: env.request.opId,
+        status: 'ok',
+        result: trainingView(current.db, current.storeId),
+      };
+    }
     if (!current.bus.kinds().has(env.request.type)) {
       return reject(
         env.request.opId,

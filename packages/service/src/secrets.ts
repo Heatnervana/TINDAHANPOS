@@ -8,7 +8,12 @@ const R = 8;
 const P = 1;
 const SALT_BYTES = 16;
 const KEY_BYTES = 32;
-const MIN_LOG_N = 14; // refuse encodings weaker than this (e.g. a tampered row)
+// Accepted cost range: from a little below today's parameters to a little above them. A stored hash
+// outside it (a tampered row) fails instead of making scrypt allocate gigabytes.
+const MIN_LOG_N = 14;
+const MAX_LOG_N = 17;
+const MAX_R = 16;
+const MAX_P = 2;
 const maxmem = (logN: number, r: number) => 256 * 2 ** logN * r; // 2× scrypt's need
 
 export function hashSecret(secret: string): string {
@@ -30,11 +35,11 @@ export function verifySecret(secret: string, encoded: string): boolean {
   if (
     ![logN, r, p].every(Number.isSafeInteger) ||
     logN < MIN_LOG_N ||
-    logN > 20 ||
+    logN > MAX_LOG_N ||
     r < 1 ||
-    r > 32 ||
+    r > MAX_R ||
     p < 1 ||
-    p > 4
+    p > MAX_P
   ) {
     return false;
   }
