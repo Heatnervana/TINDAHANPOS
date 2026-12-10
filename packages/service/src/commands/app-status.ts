@@ -19,6 +19,7 @@ export function statusCommand(status: () => AppStatus) {
   return defineCommand({
     type: 'app.status',
     kind: 'R',
+    access: 'public',
     payload: COMMANDS['app.status'].payload,
     execute: () => status(),
   });
@@ -56,14 +57,7 @@ export function listActiveUsers(db: Db): UserSummary[] {
 export const listUsersCommand = defineCommand({
   type: 'auth.listUsers',
   kind: 'R',
+  access: 'public',
   payload: COMMANDS['auth.listUsers'].payload,
   execute: ({ db }) => listActiveUsers(db),
-});
-
-/** session.touch is a heartbeat; with no sessions yet (US2) there is nothing to extend. */
-export const touchCommand = defineCommand({
-  type: 'session.touch',
-  kind: 'R*',
-  payload: COMMANDS['session.touch'].payload,
-  execute: () => ({}),
 });

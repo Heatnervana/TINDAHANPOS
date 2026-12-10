@@ -5,7 +5,8 @@ import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { DEMO_ACCOUNTS, isUuidV7, newUuidV7, COMMANDS } from '@tindahanpos/contracts';
 import { AuditWriter, migrate, openStore, type Db } from '@tindahanpos/store-sqlite';
-import { defineCommand, type CallContext } from '../bus.ts';
+import { authorize } from '../auth/credentials.ts';
+import { defineCommand } from '../bus.ts';
 import { Rejection } from '../rejection.ts';
 import { hashSecret } from '../secrets.ts';
 import { storeFolders, trainingDir, trainingStoreFile } from '../store-files.ts';
@@ -140,13 +141,6 @@ export function openTrainingStore(deps: StoreDeps, opId?: string): OpenedTrainin
   return openExisting(deps, storeId, opId);
 }
 
-function requireManager(ctx: CallContext): string {
-  if (!ctx.actor || (ctx.actor.role !== 'owner' && ctx.actor.role !== 'manager')) {
-    throw new Rejection('PERMISSION_DENIED', 'An owner or manager of this store must be signed in');
-  }
-  return ctx.actor.userId;
-}
-
 function fiscalStatus(db: Db): string {
   return (
     (
@@ -182,8 +176,9 @@ export function trainingCommands(deps: TrainingCommandDeps) {
       type: 'setup.openTraining',
       kind: 'W',
       payload: COMMANDS['setup.openTraining'].payload,
-      execute: ({ db, ctx, opId }) => {
-        requireManager(ctx);
+      execute: (args) => {
+        authorize(args, 'training.manage');
+        const { db, opId } = args;
         assertTrainingAvailable(fiscalStatus(db));
         const opened = openTrainingStore(deps, opId);
         deps.onTrainingOpened?.(opened);
@@ -194,8 +189,9 @@ export function trainingCommands(deps: TrainingCommandDeps) {
       type: 'training.delete',
       kind: 'W',
       payload: COMMANDS['training.delete'].payload,
-      execute: ({ db, ctx, payload, audit }) => {
-        const actor = requireManager(ctx);
+      execute: (args) => {
+        const actor = authorize(args, 'training.manage').userId;
+        const { db, payload, audit } = args;
         assertTrainingAvailable(fiscalStatus(db));
         const folder = existing(payload.storeId);
         audit({
@@ -212,8 +208,9 @@ export function trainingCommands(deps: TrainingCommandDeps) {
       type: 'training.reset',
       kind: 'W',
       payload: COMMANDS['training.reset'].payload,
-      execute: ({ db, ctx, payload, audit }) => {
-        const actor = requireManager(ctx);
+      execute: (args) => {
+        const actor = authorize(args, 'training.manage').userId;
+        const { db, payload, audit } = args;
         assertTrainingAvailable(fiscalStatus(db));
         const folder = existing(payload.storeId);
         // Build the new store first: if that fails, nothing has been deleted and the audit entry

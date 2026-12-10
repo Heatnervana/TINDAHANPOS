@@ -5,6 +5,8 @@ export {
   requestHash,
   type Bus,
   type BusOptions,
+  type Access,
+  type Actor,
   type CallContext,
   type CommandHandler,
   type DiskGuard,
@@ -44,3 +46,11 @@ export {
   type OpenedTraining,
 } from './commands/training.ts';
 export { listActiveUsers, type AppMode, type AppStatus } from './commands/app-status.ts';
+export { delayAfter, FREE_ATTEMPTS } from './auth/credentials.ts';
+export { Sessions, type EndReason, type SessionInfo } from './auth/sessions.ts';
+export {
+  createStoreRuntime,
+  type StoreMeta,
+  type StoreRuntime,
+  type StoreRuntimeOptions,
+} from './runtime.ts';

@@ -29,6 +29,8 @@ export const COMMAND_KINDS = {
   'session.touch': 'R*',
   'override.cancel': 'W',
   'op.status': 'R',
+  'settings.get': 'R',
+  'user.list': 'R',
 } as const satisfies Record<string, CommandKind>;
 
 export type CommandKind = 'W' | 'R' | 'R*';

@@ -1,16 +1,24 @@
 # Handoff: current state
 
-**Updated**: 2026-12-10 · **Phase**: S1 in progress. Phases 1–2 done; **Phase 3 (US1 setup, T026–T033) done in the dev build**; Phase 4 (US2 accounts) next.
+**Updated**: 2026-12-10 · **Phase**: S1 in progress. Phases 1–2 done; **Phases 3–4 (US1 setup, US2 accounts) done in the dev build**; Phase 4 code review next, then Phase 5 (US6 data safety).
 
 ## Current task
+Phase 4 (US2) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)): permission matrix in the domain and enforced in the service, PIN/password sign-in with in-memory session tokens bound to the window, lock (Ctrl+L and idle, service-side) and switch user, the progressive delay kept across restarts, user lifecycle with the last-owner guard, settings, and the restart notice. The owner is signed in straight after setup. 219 unit tests (+25 todo matrix cells for later stories), 11 e2e and `npm run fault` (setup + user.create, 15 tests) pass. Not yet code-reviewed.
+
+**Next:** a code review of Phase 4 (`/code-review` on the Phase 4 commit), then Phase 5 / US6 (data safety) from tasks.md.
+
+**Open items from Phase 4:**
+1. Two read commands were added to the contract by the coordinator: `settings.get` and `user.list` (contracts/commands.md). The owner should confirm them.
+2. 25 permission-matrix cells are `it.todo` until US3 (override), US4 (audit), US7 (backup) and US8 (diagnostics) add their commands.
+3. Re-issuing the recovery code (US5) is not built; the "code already issued" note on Home says so.
+4. The US2 screens were checked from screenshots only; no Impeccable review yet.
+
 Phase 3 (US1) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)): first-run setup with the R-4 pending folder → atomic rename → machine.json, the recovery code shown once, the training store with its banner and demo accounts, app.status modes, and restart to the sign-in list. After the code review (9 findings, all fixed): 158 unit tests, 8 e2e and the setup fault harness (160 kills) pass.
 
-**Next:** Phase 4 / US2 (accounts and sessions), tests first (T035–T038).
-
 **Open items from Phase 3:**
-1. **AC-102 "the owner is signed in" is only partly met**: sessions arrive with US2. US2's renderer work must sign the owner in straight after setup, and the sign-in screen must become usable.
-2. T027a (user-create fault test) belongs with US2's `user.create`. T027b and T034 need the ENV-A VMs.
-3. The US1 checkpoint is not marked met until 1 and 2 are done.
+1. ~~AC-102 owner signed in after setup~~: done in Phase 4.
+2. ~~T027a~~: done in Phase 4. T027b and T034 need the ENV-A VMs.
+3. The US1 checkpoint stays ⏳ until T027b and T034 are done.
 4. A CSS comment bug silently dropped all design tokens; the build only warned. Consider failing the build on CSS warnings.
 5. The setup screens have not had an Impeccable review yet (checked by eye at 1366×768).
 
@@ -66,7 +74,8 @@ Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-reco
 | Spikes SPK-01, 05, 15 (gate G-A) | **Passed on the dev PC 2026-12-10** with 5 design amendments (ADR-0001 § Amendments; evidence in `specs/001-store-foundation/evidence/`) | Per-machine install done and passed (2026-12-10). Repeat on clean Win 10/11 VMs; then T004 accepts the ADR-0001 core stack. The spike is still installed: remove it with Apps & features → "TindahanPOS Spike" |
 | Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Elevated install of `apps/desktop/release/TindahanPOS-Setup-0.1.0.exe` (needs the owner's UAC OK), then check the `%PROGRAMDATA%\TindahanPOS` ACL and keep-on-uninstall |
 | Phase 2 foundation (T011–T025) | **Done 2026-12-10**: 97 unit/integration tests and 5 e2e pass (after the review fixes); `npm run verify` exit 0 ([evidence](../specs/001-store-foundation/evidence/phase2.md)) | – |
-| Phase 3 US1 (T026–T033) | **Done in the dev build 2026-12-10**, reviewed and fixed: 158 tests, 8 e2e, `npm run fault` 9 passed ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)) | T034/T027b on ENV-A; owner sign-in after setup with US2 |
+| Phase 3 US1 (T026–T033) | **Done in the dev build 2026-12-10**, reviewed and fixed: 158 tests, 8 e2e, `npm run fault` 9 passed ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)) | T034/T027b on ENV-A |
+| Phase 4 US2 (T035–T042c, T027a) | **Done in the dev build 2026-12-10**: 219 tests + 25 todo, 11 e2e, `npm run fault` 15 passed ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)) | Code review; owner confirms `settings.get` / `user.list` |
 | Other spikes | Planned, not run | SPK-03 (T076) next; printing spikes before S2 |
 | Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |
 | Impeccable engine binary | Git-ignored (25 MB) | After a fresh clone, restore it per tooling §7 |
@@ -79,7 +88,7 @@ Outside the project: `C:\Users\Stat\src\pos-tooling-refs\` (reference clones). A
 ## Evidence
 - Tool hashes and smoke results: tooling §8–9. Research: `docs/research/`.
 - Spikes: `specs/001-store-foundation/evidence/spk-*.md`.
-- Phase 1: `evidence/setup.md`. Phase 2: `evidence/phase2.md`. Phase 3: `evidence/us1-setup.md`.
+- Phase 1: `evidence/setup.md`. Phase 2: `evidence/phase2.md`. Phase 3: `evidence/us1-setup.md`. Phase 4: `evidence/us2-accounts.md`.
 
 ## Next session prompt
-> Read docs/handoff.md and specs/001-store-foundation/evidence/us1-setup.md. Start Phase 4 (US2) of specs/001-store-foundation/tasks.md: write the failing tests T035–T038 first (plus T027a with `user.create`), then implement. Sessions must give the host's `CallContext.actor`, and the owner must be signed in straight after setup (AC-102). Run `npm run verify`, `npm run e2e` and `npm run fault`, record the evidence, tick the tasks and commit locally.
+> Read docs/handoff.md and specs/001-store-foundation/evidence/us2-accounts.md. Run a code review of the Phase 4 commit and fix what it finds. Then start Phase 5 (US6 data safety) of specs/001-store-foundation/tasks.md: failing tests first, then the code. Run `npm run verify`, `npm run e2e` and `npm run fault`, record the evidence, tick the tasks and commit locally.

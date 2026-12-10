@@ -1,5 +1,5 @@
 // Stable rejection and error codes (architecture §4, contracts/commands.md). Never rename a code.
-// Add a code together with the test that needs it (session codes arrive with US2).
+// Add a code together with the test that needs it.
 export const ERROR_CODES = [
   // Envelope and bus
   'VALIDATION',
@@ -16,6 +16,10 @@ export const ERROR_CODES = [
   'ALREADY_SET_UP',
   'TRAINING_UNAVAILABLE',
   'NOT_TRAINING',
+  // Sessions (all retryable: sign in or unlock, then send the same request again)
+  'NOT_SIGNED_IN',
+  'SESSION_LOCKED',
+  'SESSION_ENDED',
   // Authentication and users
   'BAD_CREDENTIALS',
   'LOCKED_OUT',

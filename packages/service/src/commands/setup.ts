@@ -88,6 +88,7 @@ export function createStore(deps: StoreDeps, opId: string, raw: unknown): Create
 export const setupWhenReady = defineCommand({
   type: 'setup.createStore',
   kind: 'W',
+  access: 'public',
   payload: COMMANDS['setup.createStore'].payload,
   execute: (): never => {
     throw alreadySetUp();

@@ -3,7 +3,7 @@
 import { password as passwordRule, username as usernameRule } from '@tindahanpos/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { readCreated } from '../../lib/outcome.ts';
-import { errorText, Intent } from '../../lib/pos.ts';
+import { errorText, Intent, query, type SignedIn, type UserSummary } from '../../lib/pos.ts';
 import { Button, Message, Screen, TextField } from '../../ui/controls.tsx';
 import type { SetupValues } from './types.ts';
 
@@ -62,8 +62,12 @@ export function SetupWizard({
   onCreated,
 }: {
   onCancel: () => void;
-  /** `recoveryCode` is null when the answer was a replay (the code was already issued). */
-  onCreated: (recoveryCode: string | null, businessName: string) => void;
+  /**
+   * `recoveryCode` is null when the answer was a replay (the code was already issued). `me` is the
+   * owner, signed in with the password just typed (AC-102); null if that did not work, and the
+   * owner then signs in on the sign-in screen.
+   */
+  onCreated: (recoveryCode: string | null, me: SignedIn | null) => void;
 }) {
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<SetupValues>(EMPTY);
@@ -108,14 +112,25 @@ export function SetupWizard({
         password: values.password,
       },
     });
-    setBusy(false);
-    if (r.ok) {
-      const created = readCreated(r.result);
-      onCreated(
-        created.kind === 'created' ? created.recoveryCode : null,
-        values.businessName.trim(),
-      );
-    } else setFormError(errorText(r.error));
+    if (!r.ok) {
+      setBusy(false);
+      setFormError(errorText(r.error));
+      return;
+    }
+    const created = readCreated(r.result);
+    onCreated(created.kind === 'created' ? created.recoveryCode : null, await signInOwner());
+  }
+
+  /** AC-102: the owner is signed in straight after setup, with the password they just chose. */
+  async function signInOwner(): Promise<SignedIn | null> {
+    const users = await query<UserSummary[]>('auth.listUsers');
+    const owner = users.ok ? users.result.find((u) => u.role === 'owner') : undefined;
+    if (!owner) return null;
+    const r = await new Intent().send<SignedIn | { replayed: true }>('auth.signIn', {
+      userId: owner.userId,
+      secret: values.password,
+    });
+    return r.ok && 'session' in r.result ? r.result : null;
   }
 
   const back = () => (step === 0 ? onCancel() : setStep(step - 1));

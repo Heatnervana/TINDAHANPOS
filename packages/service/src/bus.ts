@@ -10,7 +10,7 @@ import {
   type CommandKind,
   type ResponseEnvelope,
 } from '@tindahanpos/contracts';
-import { canonicalJson } from '@tindahanpos/domain';
+import { canonicalJson, type Role } from '@tindahanpos/domain';
 import {
   withImmediate,
   type AuditInput,
@@ -20,25 +20,49 @@ import {
 import { z } from 'zod';
 import { Rejection } from './rejection.ts';
 
-/** Who sent the request (main process fills this in; the renderer cannot). */
+export interface Actor {
+  userId: string;
+  role: Role;
+}
+
+/**
+ * Who sent the request. `webContentsId` comes from the main process (the renderer cannot choose it);
+ * the rest is resolved by the store runtime from the request's session token (auth/sessions.ts).
+ */
 export interface CallContext {
   webContentsId: number;
-  /** The signed-in user behind this request. Sessions arrive with US2; until then always absent. */
-  actor?: { userId: string; role: 'owner' | 'manager' | 'cashier' };
+  /** The signed-in user, when the token names an unlocked session of this window. */
+  actor?: Actor;
+  /** The session the token names, locked or not (lock, unlock and sign-out work on it). */
+  session?: { token: string; userId: string; role: Role; locked: boolean };
+  /** The answer for a command that needs a session when there is none (or it is locked or ended). */
+  authError?: CommandError;
 }
+
+/**
+ * Who may send a command. `signedIn` (the default) needs an unlocked session; `session` accepts a
+ * locked one too; `public` needs none. Permissions on top of that are checked by the handler.
+ */
+export type Access = 'public' | 'session' | 'signedIn';
 
 export interface HandlerArgs<P> {
   db: Db;
   payload: P;
   opId: string | undefined;
+  /** The command type, for audit details such as a permission denial. */
+  type: string;
   ctx: CallContext;
   /** Appends an audit entry in the command's transaction, tagged with its opId. */
   audit: (entry: AuditInput) => void;
+  /** Runs after the transaction commits (sessions in memory, events). Dropped when it rolls back. */
+  onCommit: (fn: () => void) => void;
 }
 
 export interface CommandHandler<P = unknown, R = unknown> {
   type: string;
   kind: CommandKind;
+  /** Default `signedIn`. */
+  access?: Access;
   payload: z.ZodType<P>;
   /** Throws `Rejection` for expected refusals. Authorization lands here with sessions (T035+). */
   execute: (args: HandlerArgs<P>) => R;
@@ -98,6 +122,7 @@ function rowToResponse(opId: string, row: StoredRow): ResponseEnvelope {
 const opStatus = defineCommand({
   type: 'op.status',
   kind: 'R',
+  access: 'public',
   payload: z.strictObject({ opId: z.string() }),
   execute: () => undefined as unknown, // handled inside the bus
 });
@@ -134,6 +159,16 @@ export function createBus(options: BusOptions): Bus {
     };
   }
 
+  function runAfterCommit(type: string, opId: string | undefined, fns: Array<() => void>): void {
+    for (const fn of fns) {
+      try {
+        fn();
+      } catch (e) {
+        options.onInternalError?.(type, opId, e); // committed already: report, never undo
+      }
+    }
+  }
+
   function runRead(handler: CommandHandler, payload: unknown, ctx: CallContext): ResponseEnvelope {
     if (handler === opStatus) {
       const opId = (payload as { opId: string }).opId;
@@ -143,13 +178,17 @@ export function createBus(options: BusOptions): Bus {
         result: row ? { known: true, response: rowToResponse(opId, row) } : { known: false },
       };
     }
+    const after: Array<() => void> = [];
     const result = handler.execute({
       db,
       payload,
       opId: undefined,
+      type: handler.type,
       ctx,
       audit: (entry) => audit.append(entry),
+      onCommit: (fn) => after.push(fn),
     });
+    runAfterCommit(handler.type, undefined, after);
     return { status: 'ok', result };
   }
 
@@ -189,7 +228,8 @@ export function createBus(options: BusOptions): Bus {
     const store = (status: 'ok' | 'rejected', value: unknown) =>
       insertOp.run(opId, handler.type, hash, status, JSON.stringify(value ?? {}), nowUtc());
 
-    return withImmediate(db, () => {
+    const after: Array<() => void> = [];
+    const response = withImmediate(db, () => {
       const raced = findOp.get(opId) as StoredRow | undefined;
       if (raced) return replay(raced);
 
@@ -204,16 +244,32 @@ export function createBus(options: BusOptions): Bus {
         return rejected(opId, error);
       }
       try {
-        // Inner transaction = savepoint: a Rejection rolls back the effects but keeps the outer one.
-        const result = db.transaction(() =>
-          handler.execute({
-            db,
-            payload: parsed.data,
-            opId,
-            ctx,
-            audit: (entry) => audit.append({ ...entry, opId }),
-          }),
-        )();
+        // Inner transaction = savepoint: a Rejection rolls back the effects but keeps the outer one,
+        // unless it asks to keep them (a failed sign-in still counts and is audited).
+        const outcome = db.transaction(() => {
+          try {
+            return {
+              result: handler.execute({
+                db,
+                payload: parsed.data,
+                opId,
+                type: handler.type,
+                ctx,
+                audit: (entry) => audit.append({ ...entry, opId }),
+                onCommit: (fn) => after.push(fn),
+              }) as unknown,
+            };
+          } catch (e) {
+            if (e instanceof Rejection && e.keepEffects) return { kept: e };
+            throw e;
+          }
+        })();
+        if ('kept' in outcome) {
+          const error = outcome.kept.toError();
+          if (!outcome.kept.retryable) store('rejected', error);
+          return rejected(opId, error);
+        }
+        const { result } = outcome;
         // The live answer is the JSON form of the result, so it equals what a replay returns
         // (undefined → {}, Date → string, undefined fields dropped). Redacted results differ by design.
         const live = JSON.parse(JSON.stringify(result ?? {})) as unknown;
@@ -221,11 +277,14 @@ export function createBus(options: BusOptions): Bus {
         return { opId, status: 'ok', result: live } satisfies ResponseEnvelope;
       } catch (e) {
         if (!(e instanceof Rejection)) throw e;
+        after.length = 0; // rolled back: nothing to follow up
         const error = e.toError();
         if (!e.retryable) store('rejected', error);
         return rejected(opId, error);
       }
     });
+    runAfterCommit(handler.type, opId, after);
+    return response;
   }
 
   return {
@@ -241,6 +300,17 @@ export function createBus(options: BusOptions): Bus {
           message: request.type,
           retryable: false,
         });
+      const access = handler.access ?? 'signedIn';
+      if ((access === 'signedIn' && !ctx.actor) || (access === 'session' && !ctx.session)) {
+        return rejected(
+          request.opId,
+          ctx.authError ?? {
+            code: 'NOT_SIGNED_IN',
+            message: 'Sign in first',
+            retryable: true,
+          },
+        );
+      }
       try {
         if (kind === 'W') return runWrite(handler, request.opId ?? '', request.payload, ctx);
         const parsed = handler.payload.safeParse(request.payload);

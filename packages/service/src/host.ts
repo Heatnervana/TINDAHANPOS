@@ -20,24 +20,17 @@ import {
 } from '@tindahanpos/contracts';
 import { systemClock, type Clock } from '@tindahanpos/domain';
 import {
-  AuditWriter,
   migrate,
   MigrationError,
   openStore,
   schemaVersion,
   type Db,
 } from '@tindahanpos/store-sqlite';
-import { createBus, type Bus, type CallContext, type CommandHandler } from './bus.ts';
-import {
-  listUsersCommand,
-  statusCommand,
-  touchCommand,
-  type AppMode,
-  type AppStatus,
-} from './commands/app-status.ts';
+import type { CallContext } from './bus.ts';
+import type { AppMode, AppStatus } from './commands/app-status.ts';
 import type { StoreDeps } from './commands/build-store.ts';
-import { createStore, setupWhenReady } from './commands/setup.ts';
-import { openTrainingStore, trainingCommands, trainingView } from './commands/training.ts';
+import { createStore } from './commands/setup.ts';
+import { openTrainingStore, trainingView } from './commands/training.ts';
 import { acquireInstanceLock } from './instance-lock.ts';
 import { Rejection } from './rejection.ts';
 import {
@@ -48,6 +41,7 @@ import {
 } from './store-files.ts';
 import { fileSystemDiskMonitor, type DiskMonitor, type DiskState } from './jobs/disk.ts';
 import { Logger } from './log.ts';
+import { createStoreRuntime, type StoreRuntime } from './runtime.ts';
 
 export interface HostPort {
   post(message: unknown): void;
@@ -79,14 +73,15 @@ export interface ServiceHost {
 }
 
 const DISK_POLL_MS = 10_000;
+/** How often idle sessions are checked; a lock comes at most this late (R-6). */
+const IDLE_TICK_MS = 5_000;
 
 interface OpenedStore {
   file: string;
   storeId: string;
   kind: 'real' | 'training';
-  businessName: string;
   db: Db;
-  bus: Bus;
+  runtime: StoreRuntime;
 }
 
 export function startServiceHost(
@@ -101,6 +96,7 @@ export function startServiceHost(
   let lastDiskState: DiskState | null = null;
   let releaseLock: (() => Promise<void>) | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let idleTimer: ReturnType<typeof setInterval> | null = null;
   const clock: Clock = { nowMs, monotonicMs: systemClock.monotonicMs };
   let mode: AppMode = 'noStore';
   let current: OpenedStore | null = null;
@@ -108,6 +104,9 @@ export function startServiceHost(
 
   const broadcast = (event: ServiceEvent) => {
     for (const port of ports.keys()) port.post({ event });
+  };
+  const sendTo = (webContentsId: number, event: ServiceEvent) => {
+    for (const [port, ctx] of ports) if (ctx.webContentsId === webContentsId) port.post({ event });
   };
 
   function pollDisk(): void {
@@ -146,6 +145,14 @@ export function startServiceHost(
     pollDisk();
     timer = setInterval(pollDisk, DISK_POLL_MS);
     timer.unref();
+    idleTimer = setInterval(() => {
+      try {
+        current?.runtime.tick();
+      } catch (e) {
+        log?.error('idle check failed', { errorName: (e as Error).name });
+      }
+    }, IDLE_TICK_MS);
+    idleTimer.unref();
     log.info('service started', {
       pid: process.pid,
       appVersion: cfg.appVersion,
@@ -175,7 +182,7 @@ export function startServiceHost(
             store: {
               storeId: current.storeId,
               kind: current.kind,
-              businessName: current.businessName,
+              businessName: current.runtime.meta().businessName,
             },
           }
         : {}),
@@ -191,23 +198,14 @@ export function startServiceHost(
   }
 
   function closeCurrent(): void {
+    try {
+      current?.runtime.close();
+    } catch (e) {
+      log?.error('ending sessions failed', { errorName: (e as Error).name });
+    }
     current?.db.close();
     current = null;
     schema = null;
-  }
-
-  function handlersFor(kind: 'real' | 'training'): CommandHandler[] {
-    const common = [statusCommand(status), listUsersCommand, touchCommand] as CommandHandler[];
-    if (kind === 'training') return common;
-    return [
-      ...common,
-      setupWhenReady,
-      ...trainingCommands({
-        ...storeDeps(),
-        // From Settings (US2): switch once the command's transaction has finished.
-        onTrainingOpened: (opened) => setImmediate(() => openTraining(opened.storeId)),
-      }),
-    ] as CommandHandler[];
   }
 
   type Attached =
@@ -240,28 +238,43 @@ export function startServiceHost(
         schema: version,
       };
     }
-    const meta = db.prepare('SELECT store_id, kind, business_name FROM store_meta').get() as
-      { store_id: string; kind: string; business_name: string } | undefined;
+    const meta = db.prepare('SELECT store_id, kind FROM store_meta').get() as
+      { store_id: string; kind: string } | undefined;
     if (!meta || meta.kind !== kind) {
       db.close();
       return { ok: false, mode: 'recovery', errorName: 'StoreMetaMismatch', schema: null };
     }
-    const bus = createBus({
-      db,
-      audit: new AuditWriter(db, clock),
-      handlers: handlersFor(kind),
-      disk: { assertWritable: () => disk?.assertWritable() },
-      onInternalError: (type, opId, error) =>
-        log?.error('command failed', {
-          type,
-          opId: opId ?? null,
-          errorName: (error as Error).name,
-          stack: (error as Error).stack ?? null,
-        }),
-    });
+    let runtime: StoreRuntime;
+    try {
+      runtime = createStoreRuntime({
+        db,
+        kind,
+        deps: storeDeps(),
+        status,
+        onEvent: sendTo,
+        disk: { assertWritable: () => disk?.assertWritable() },
+        onInternalError: (type, opId, error) =>
+          log?.error('command failed', {
+            type,
+            opId: opId ?? null,
+            errorName: (error as Error).name,
+            stack: (error as Error).stack ?? null,
+          }),
+        training: {
+          // From Settings: switch once the command's transaction has finished.
+          onTrainingOpened: (opened) => setImmediate(() => openTraining(opened.storeId)),
+        },
+      });
+    } catch (e) {
+      db.close();
+      return { ok: false, mode: 'recovery', errorName: (e as Error).name, schema: null };
+    }
+    if (runtime.sessionsEndedAtStart > 0) {
+      log?.warn('sessions ended by a restart', { count: runtime.sessionsEndedAtStart });
+    }
     return {
       ok: true,
-      store: { file, storeId: meta.store_id, kind, businessName: meta.business_name, db, bus },
+      store: { file, storeId: meta.store_id, kind, db, runtime },
       schema: schemaVersion(db),
     };
   }
@@ -363,14 +376,14 @@ export function startServiceHost(
         result: trainingView(current.db, current.storeId),
       };
     }
-    if (!current.bus.kinds().has(env.request.type)) {
+    if (!current.runtime.kinds().has(env.request.type)) {
       return reject(
         env.request.opId,
         'NOT_ALLOWED_IN_MODE',
         `${env.request.type} is not available in ${mode} mode yet`,
       );
     }
-    return current.bus.dispatch(raw, ctx);
+    return current.runtime.dispatch(raw, ctx);
   }
 
   function onPortMessage(port: HostPort, ctx: CallContext, data: unknown): void {
@@ -419,6 +432,7 @@ export function startServiceHost(
 
   async function stop(): Promise<void> {
     if (timer) clearInterval(timer);
+    if (idleTimer) clearInterval(idleTimer);
     for (const port of ports.keys()) port.close();
     ports.clear();
     closeCurrent();
@@ -446,6 +460,10 @@ export function startServiceHost(
       // A window that connects later still learns the current disk state.
       if (lastDiskState)
         port.post({ event: { type: 'disk.state', data: { state: lastDiskState } } });
+      // AC-207: a window that was signed in before the service restarted shows the notice (a
+      // window without a session ignores this).
+      if (current && current.runtime.sessionsEndedAtStart > 0)
+        port.post({ event: { type: 'session.ended', data: { reason: 'restart' } } });
     } else if (msg.kind === 'shutdown') {
       void stop();
     }

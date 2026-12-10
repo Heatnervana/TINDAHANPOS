@@ -159,7 +159,7 @@ describe('training.reset and training.delete from the real store', () => {
       error: { code: 'PERMISSION_DENIED' },
     });
     expect(call('training.delete', { storeId })).toMatchObject({
-      error: { code: 'PERMISSION_DENIED' },
+      error: { code: 'NOT_SIGNED_IN', retryable: true },
     });
     expect(call('training.delete', { storeId: newUuidV7() }, owner)).toMatchObject({
       error: { code: 'NOT_TRAINING' },
@@ -205,13 +205,13 @@ describe('training through the service host', () => {
     });
   });
 
-  it('from a real store, opening training needs an owner or manager (Settings, US2)', async () => {
+  it('from a real store, opening training needs a signed-in owner or manager (Settings, US2)', async () => {
     const { send } = await boot();
     await send({ opId: newUuidV7(), type: 'setup.createStore', v: 1, payload: setupPayload });
     expect(
       await send({ opId: newUuidV7(), type: 'setup.openTraining', v: 1, payload: {} }),
     ).toMatchObject({
-      error: { code: 'PERMISSION_DENIED' },
+      error: { code: 'NOT_SIGNED_IN' },
     });
   });
 });

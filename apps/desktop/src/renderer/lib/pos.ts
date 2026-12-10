@@ -1,20 +1,45 @@
 // Thin helpers over the preload bridge. Write commands get an opId per user intent: a retry after a
 // retryable failure reuses it (the service then never repeats the effect), anything else gets a new one.
+// While someone is signed in, every request carries the session token (kept in memory only).
 import { newUuidV7, type CommandError, type ResponseEnvelope } from '@tindahanpos/contracts';
 
 export type Outcome<T> = { ok: true; result: T } | { ok: false; error: CommandError };
 
-function outcome<T>(response: ResponseEnvelope): Outcome<T> {
-  return response.status === 'ok'
-    ? { ok: true, result: response.result as T }
-    : { ok: false, error: response.error };
+let token: string | null = null;
+const problemListeners = new Set<(error: CommandError) => void>();
+
+/** The session token from auth.signIn / auth.unlock; null when signed out. */
+export function setSessionToken(next: string | null): void {
+  token = next;
 }
+
+export const hasSession = (): boolean => token !== null;
+
+/** Called when the service says the session is locked or has ended (the app shows the right screen). */
+export function onSessionProblem(listener: (error: CommandError) => void): () => void {
+  problemListeners.add(listener);
+  return () => problemListeners.delete(listener);
+}
+
+function outcome<T>(response: ResponseEnvelope): Outcome<T> {
+  if (response.status === 'ok') return { ok: true, result: response.result as T };
+  const code = response.error.code;
+  if (
+    token &&
+    (code === 'SESSION_LOCKED' || code === 'SESSION_ENDED' || code === 'NOT_SIGNED_IN')
+  ) {
+    for (const listener of problemListeners) listener(response.error);
+  }
+  return { ok: false, error: response.error };
+}
+
+const withSession = () => (token ? { session: token } : {});
 
 export async function query<T>(
   type: string,
   payload: Record<string, unknown> = {},
 ): Promise<Outcome<T>> {
-  return outcome<T>(await window.pos.invoke({ type, v: 1, payload }));
+  return outcome<T>(await window.pos.invoke({ type, v: 1, payload, ...withSession() }));
 }
 
 /** One user intent. `send` reuses the opId until the service gives a final answer. */
@@ -22,11 +47,17 @@ export class Intent {
   private opId = newUuidV7();
 
   async send<T>(type: string, payload: unknown): Promise<Outcome<T>> {
-    const result = outcome<T>(await window.pos.invoke({ opId: this.opId, type, v: 1, payload }));
+    const result = outcome<T>(
+      await window.pos.invoke({ opId: this.opId, type, v: 1, payload, ...withSession() }),
+    );
     if (result.ok || !result.error.retryable) this.opId = newUuidV7();
     return result;
   }
 }
+
+/** A user intent that is sent once (lock, sign-out). */
+export const sendOnce = <T>(type: string, payload: unknown = {}) =>
+  new Intent().send<T>(type, payload);
 
 export interface AppStatus {
   mode: 'noStore' | 'ready' | 'training' | 'recovery' | 'upgradeFailed';
@@ -36,11 +67,33 @@ export interface AppStatus {
   diskState: 'ok' | 'warning' | 'critical';
 }
 
+export type Role = 'owner' | 'manager' | 'cashier';
+
 export interface UserSummary {
   userId: string;
   displayName: string;
-  role: 'owner' | 'manager' | 'cashier';
+  role: Role;
   secretKind: 'pin' | 'password';
+}
+
+export const ROLE_TEXT: Record<Role, string> = {
+  owner: 'Owner',
+  manager: 'Manager',
+  cashier: 'Cashier',
+};
+
+export interface SessionInfo {
+  token: string;
+  userId: string;
+  role: Role;
+  expiresIdleMinutes: number;
+}
+
+/** What the app knows about the person signed in on this window. */
+export interface SignedIn {
+  session: SessionInfo;
+  user: UserSummary;
+  permissions: string[];
 }
 
 /** Plain words for the codes a person can act on; anything else falls back to the service message. */
@@ -57,6 +110,21 @@ export function errorText(error: CommandError): string {
       return 'This PC already has a store. Restart the app to sign in to it.';
     case 'TRAINING_UNAVAILABLE':
       return 'The training store is not available on this PC.';
+    case 'BAD_CREDENTIALS':
+      return 'That PIN or password is not right. Try again.';
+    case 'LOCKED_OUT': {
+      const wait = Number(error.details?.['retryAfterSec'] ?? 0);
+      return `Too many wrong tries. Wait ${wait > 60 ? `${Math.ceil(wait / 60)} minutes` : `${wait} seconds`}, then try again.`;
+    }
+    case 'PERMISSION_DENIED':
+      return 'Your role cannot do this. Ask the owner.';
+    case 'USERNAME_TAKEN':
+      return 'Someone already uses this username. Pick another one.';
+    case 'NOT_SIGNED_IN':
+    case 'SESSION_ENDED':
+      return 'You are signed out. Sign in again.';
+    case 'SESSION_LOCKED':
+      return 'The screen is locked. Unlock it first.';
     default:
       return error.message;
   }

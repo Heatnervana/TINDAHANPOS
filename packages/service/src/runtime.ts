@@ -1,0 +1,124 @@
+// Store runtime: everything the service runs for one open store (real or training). It owns the bus,
+// the sessions and the idle timer check, and resolves the request's session token into the
+// CallContext before the bus sees it. The host (host.ts) keeps one runtime per open store; tests drive
+// a runtime directly with a fake clock.
+import type { ResponseEnvelope, ServiceEvent } from '@tindahanpos/contracts';
+import { AuditWriter, schemaVersion, type Db } from '@tindahanpos/store-sqlite';
+import {
+  createBus,
+  type Bus,
+  type CallContext,
+  type CommandHandler,
+  type DiskGuard,
+} from './bus.ts';
+import { authCommands } from './auth/commands.ts';
+import { Sessions } from './auth/sessions.ts';
+import { listUsersCommand, statusCommand, type AppStatus } from './commands/app-status.ts';
+import type { StoreDeps } from './commands/build-store.ts';
+import { settingsCommands } from './commands/settings.ts';
+import { setupWhenReady } from './commands/setup.ts';
+import { trainingCommands, type TrainingCommandDeps } from './commands/training.ts';
+import { userCommands } from './commands/users.ts';
+
+export interface StoreRuntimeOptions {
+  db: Db;
+  kind: 'real' | 'training';
+  deps: StoreDeps;
+  /** Sends a service event to one window. */
+  onEvent?: (webContentsId: number, event: ServiceEvent) => void;
+  /** The host's app.status; tests get a status built from the store. */
+  status?: () => AppStatus;
+  disk?: DiskGuard;
+  onInternalError?: (type: string, opId: string | undefined, error: unknown) => void;
+  training?: Pick<TrainingCommandDeps, 'onTrainingOpened' | 'onTrainingRemoved'>;
+}
+
+export interface StoreMeta {
+  storeId: string;
+  kind: 'real' | 'training';
+  businessName: string;
+}
+
+export interface StoreRuntime {
+  dispatch(raw: unknown, ctx: { webContentsId: number }): ResponseEnvelope;
+  kinds(): ReadonlyMap<string, string>;
+  /** Locks sessions whose idle period has run out (the host calls this every few seconds). */
+  tick(): void;
+  meta(): StoreMeta;
+  /** Sessions a previous run left open; the host tells windows that connect (AC-207). */
+  readonly sessionsEndedAtStart: number;
+  /** Graceful stop: ends the sessions. The caller closes the database. */
+  close(): void;
+}
+
+const sessionToken = (raw: unknown): string | undefined => {
+  const session = (raw as { session?: unknown } | null)?.session;
+  return typeof session === 'string' ? session : undefined;
+};
+
+const requestType = (raw: unknown): string | undefined => {
+  const type = (raw as { type?: unknown } | null)?.type;
+  return typeof type === 'string' ? type : undefined;
+};
+
+export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
+  const { db, kind, deps } = options;
+  const audit = new AuditWriter(db, deps.clock);
+  const sessions = new Sessions(db, deps.clock, audit, options.onEvent ?? (() => {}));
+
+  const meta = (): StoreMeta => {
+    const row = db.prepare('SELECT store_id, business_name FROM store_meta').get() as {
+      store_id: string;
+      business_name: string;
+    };
+    return { storeId: row.store_id, kind, businessName: row.business_name };
+  };
+  const status =
+    options.status ??
+    ((): AppStatus => ({
+      mode: kind === 'real' ? 'ready' : 'training',
+      store: meta(),
+      appVersion: deps.appVersion,
+      schemaVersion: schemaVersion(db),
+      diskState: 'ok',
+    }));
+
+  const handlers: CommandHandler[] = [
+    statusCommand(status),
+    listUsersCommand,
+    ...authCommands(sessions, deps.clock),
+    ...userCommands(sessions, deps.clock),
+    ...settingsCommands(),
+  ] as CommandHandler[];
+  if (kind === 'real') {
+    handlers.push(
+      setupWhenReady as unknown as CommandHandler,
+      ...(trainingCommands({ ...deps, ...options.training }) as CommandHandler[]),
+    );
+  }
+
+  const bus: Bus = createBus({
+    db,
+    audit,
+    handlers,
+    ...(options.disk ? { disk: options.disk } : {}),
+    ...(options.onInternalError ? { onInternalError: options.onInternalError } : {}),
+  });
+
+  return {
+    dispatch(raw, ctx) {
+      const token = sessionToken(raw);
+      const resolved = sessions.resolve(token, ctx.webContentsId);
+      const type = requestType(raw);
+      // Write commands are user activity; reads are not (a window could poll).
+      if (token && resolved.actor && type && bus.kinds().get(type) === 'W') sessions.touch(token);
+      const full: CallContext = { webContentsId: ctx.webContentsId, ...resolved };
+      return bus.dispatch(raw, full);
+    },
+    kinds: () => bus.kinds(),
+    tick: () => sessions.tick(),
+    meta,
+    sessionsEndedAtStart: sessions.endedAtStart,
+    close: () => sessions.closeAll(),
+  };
+}

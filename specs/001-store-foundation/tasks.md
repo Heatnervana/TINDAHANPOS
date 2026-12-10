@@ -84,7 +84,7 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 ### Tests first
 - [x] T026 [P] [US1] Service tests in `packages/service/test/setup.test.ts` (also `app_user.display_name`, `store_meta.currency`, `store_meta.timezone`): AC-102 (store + register + owner + recovery code + audit `store.created`); `ALREADY_SET_UP`; validation of `store_meta.business_name`, `store_meta.address`, `register.name`, `register.number`, `app_user.username`, and password policy (data-model.md fields) — ✅ [evidence](evidence/us1-setup.md)
 - [x] T027 [P] [US1] Fault test in `tools/fault/setup.fault.ts`: kill at each step of research R-4 ×20 → no partial store (AC-103, SC-003) — ✅ [evidence](evidence/us1-setup.md)
-- [ ] T027a [P] [US2] Fault test in `tools/fault/user-create.fault.ts`: kill during `user.create` ×20 → no partial user (SC-003)
+- [x] T027a [P] [US2] Fault test in `tools/fault/user-create.fault.ts`: kill during `user.create` ×20 → no partial user (SC-003). Done 2026-12-10: 4 kill points ×20 + 20 random, retry with the same opId creates the user once [evidence](evidence/us2-accounts.md)
 - [ ] T027b [US6] VM power-off runs on ENV-A for setup, user creation, migration and backup (20 cycles each; SC-003). Evidence in `evidence/power-off.md`
 - [x] T028 [P] [US1] Training isolation test in `packages/service/test/training.test.ts`: `store_meta.kind` immutable; `TRAINING-` file naming; demo accounts only; `training.delete`; `TRAINING_UNAVAILABLE` when `store_meta.fiscal_status` ≠ `not_activated` (AC-104, FR-012, FIS-13, OD-104, research R-12) — ✅ [evidence](evidence/us1-setup.md)
 - [x] T029 [P] [US1] E2E `tests/e2e/us1-setup.spec.ts`: welcome → setup → home; restart → sign-in (AC-102, AC-105), keyboard-only (file is `tests/e2e/specs/us1-setup.spec.ts`) — ✅ [evidence](evidence/us1-setup.md)
@@ -96,7 +96,7 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 - [x] T033 [US1] Renderer screens in `apps/desktop/src/renderer/features/setup/`: welcome, business, register, owner, recovery-code confirmation, training banner — ✅ [evidence](evidence/us1-setup.md)
 - [ ] T034 [US1] Installer shortcuts and first-launch behavior verified on ENV-A (AC-101). Evidence in `evidence/us1-install.md`
 
-**Checkpoint**: US1 independently demonstrable. ⏳ Dev build 2026-12-10 ([evidence](evidence/us1-setup.md)): setup, recovery code, training and restart-to-sign-in work. Still open: T034 and T027b (ENV-A VMs), and signing the owner in after setup (needs US2 `auth.signIn`).
+**Checkpoint**: US1 independently demonstrable. ⏳ Dev build 2026-12-10 ([evidence](evidence/us1-setup.md)): setup, recovery code, training and restart-to-sign-in work. Still open: T034 and T027b (ENV-A VMs). The owner is signed in after setup since Phase 4.
 
 ---
 
@@ -106,21 +106,21 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 **Independent Test**: every permission-matrix cell through the service and the UI.
 
 ### Tests first
-- [ ] T035 [P] [US2] Matrix test in `packages/service/test/permissions.matrix.test.ts`, generated from the spec matrix: every cell including ✗ cells (SC-004, AC-202)
-- [ ] T036 [P] [US2] Auth tests in `packages/service/test/auth.test.ts`: scrypt encode/verify (research R-5; data-model.md `app_user.secret_hash`); progressive delay persisted across restart (AC-204; `app_user.failed_count`, `app_user.locked_until_utc`); last-owner guard (AC-206; `app_user.active`); session end on deactivate/reset (AC-205; `session.end_reason`); service restart ends all sessions with the restart notice (AC-207)
-- [ ] T037 [P] [US2] Idle-lock tests in `packages/service/test/idle.test.ts`: service-side timer with fake clock; heartbeat throttling (research R-6; `store_meta.idle_lock_minutes`)
-- [ ] T038 [P] [US2] E2E `tests/e2e/us2-accounts.spec.ts`: create cashier, PIN sign-in, lock shortcut, switch user, keyboard-only
+- [x] T035 [P] [US2] Matrix test in `packages/service/test/permissions.matrix.test.ts`, generated from the spec matrix: every cell including ✗ cells (SC-004, AC-202). Done 2026-12-10 for every cell whose command exists ([evidence](evidence/us2-accounts.md)); the 25 cells of US3/US4/US7/US8 commands are `it.todo` and are completed with those stories
+- [x] T036 [P] [US2] Auth tests in `packages/service/test/auth.test.ts`: scrypt encode/verify (research R-5; data-model.md `app_user.secret_hash`); progressive delay persisted across restart (AC-204; `app_user.failed_count`, `app_user.locked_until_utc`); last-owner guard (AC-206; `app_user.active`); session end on deactivate/reset (AC-205; `session.end_reason`); service restart ends all sessions with the restart notice (AC-207) Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T037 [P] [US2] Idle-lock tests in `packages/service/test/idle.test.ts`: service-side timer with fake clock; heartbeat throttling (research R-6; `store_meta.idle_lock_minutes`) Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T038 [P] [US2] E2E `tests/e2e/us2-accounts.spec.ts`: create cashier, PIN sign-in, lock shortcut, switch user, keyboard-only Done 2026-12-10: [evidence](evidence/us2-accounts.md).
 
 ### Implementation
-- [ ] T039 [US2] `packages/domain/src/permissions.ts`: permission matrix as data, plus policy rules (PIN 4–6 digits, password ≥ 8 and ≠ username)
-- [ ] T040 [US2] `packages/service/src/auth/`: hashing, sessions (in-memory tokens), delay policy, the `auth.*` commands
-- [ ] T041 [US2] `packages/service/src/commands/users.ts`: `user.create|update|setActive|resetSecret`, `auth.changeOwnSecret`
-- [ ] T042a [US2] Tests in `packages/service/test/settings.test.ts`: `settings.update` for business, register and idle lock per role; before/after values in `detail_json` (FR-032); validation of `store_meta.trade_name`, `branch_code`; `session.touch` resets the idle timer
-- [ ] T042b [US2] `packages/service/src/commands/settings.ts`: `settings.update`, `session.touch`
-- [ ] T042c [US2] Renderer Settings screen (business, register, idle lock, training entry) in `apps/desktop/src/renderer/features/settings/`
-- [ ] T042 [US2] Renderer: sign-in user tiles, PIN pad + password field, lock screen hiding data, users admin screen in `apps/desktop/src/renderer/features/{auth,users}/`
+- [x] T039 [US2] `packages/domain/src/permissions.ts`: permission matrix as data, plus policy rules (PIN 4–6 digits, password ≥ 8 and ≠ username) Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T040 [US2] `packages/service/src/auth/`: hashing, sessions (in-memory tokens), delay policy, the `auth.*` commands Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T041 [US2] `packages/service/src/commands/users.ts`: `user.create|update|setActive|resetSecret`, `auth.changeOwnSecret` Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T042a [US2] Tests in `packages/service/test/settings.test.ts`: `settings.update` for business, register and idle lock per role; before/after values in `detail_json` (FR-032); validation of `store_meta.trade_name`, `branch_code`; `session.touch` resets the idle timer Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T042b [US2] `packages/service/src/commands/settings.ts`: `settings.update`, `session.touch` (`session.touch` lives with the other session commands in `packages/service/src/auth/commands.ts`) Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T042c [US2] Renderer Settings screen (business, register, idle lock, training entry) in `apps/desktop/src/renderer/features/settings/` Done 2026-12-10: [evidence](evidence/us2-accounts.md).
+- [x] T042 [US2] Renderer: sign-in user tiles, PIN pad + password field, lock screen hiding data, users admin screen in `apps/desktop/src/renderer/features/{auth,users}/` Done 2026-12-10: [evidence](evidence/us2-accounts.md).
 
-**Checkpoint**: US1 + US2 is a releasable foundation MVP.
+**Checkpoint**: US1 + US2 is a releasable foundation MVP. ⏳ Dev build 2026-12-10 ([evidence](evidence/us2-accounts.md)): accounts, PIN/password sign-in, lock and switch user, progressive delay, restart notice, settings. Still open: code review of Phase 4; T027b and T034 (ENV-A).
 
 ---
 

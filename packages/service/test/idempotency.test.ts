@@ -13,6 +13,7 @@ let failNext = false;
 const increment = defineCommand({
   type: 'test.increment',
   kind: 'W',
+  access: 'public',
   payload: z.strictObject({ by: z.number().int().min(1).max(10) }),
   execute({ db, payload, audit }) {
     if (failNext) {
@@ -37,6 +38,7 @@ const increment = defineCommand({
 const secretIssue = defineCommand({
   type: 'test.issueSecret',
   kind: 'W',
+  access: 'public',
   payload: z.strictObject({}),
   execute: () => ({ recoveryCode: 'ABCD-EFGH-IJKL' }),
   redact: () => ({ replayed: true, recoveryCodeShown: true }),
@@ -215,12 +217,14 @@ describe('live response equals its replay (review fix)', () => {
   const noResult = defineCommand({
     type: 'test.noResult',
     kind: 'W',
+    access: 'public',
     payload: z.strictObject({}),
     execute: () => undefined,
   });
   const richResult = defineCommand({
     type: 'test.richResult',
     kind: 'W',
+    access: 'public',
     payload: z.strictObject({}),
     execute: () => ({ at: new Date(0), gone: undefined, n: 1 }),
   });

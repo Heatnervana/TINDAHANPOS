@@ -138,6 +138,8 @@ const payloads = {
     target: z.string().min(1).max(100),
   }),
   'op.status': z.strictObject({ opId: uuidV7 }),
+  'settings.get': empty,
+  'user.list': empty,
 } satisfies Record<CommandType, z.ZodType>;
 
 // ---------- results ----------
@@ -251,6 +253,19 @@ const results = {
     z.strictObject({ known: z.literal(false) }),
     z.strictObject({ known: z.literal(true), response: z.unknown() }),
   ]),
+  'settings.get': z.strictObject({
+    business: z.strictObject({
+      name: z.string(),
+      tradeName: z.string().nullable(),
+      address: z.string(),
+      tin: z.string().nullable(),
+      branchCode: z.string().nullable(),
+      rdoCode: z.string().nullable(),
+    }),
+    register: z.strictObject({ name: z.string(), number: z.number().int() }),
+    idleLockMinutes: z.number().int(),
+  }),
+  'user.list': z.array(userSummary.extend({ username: z.string(), active: z.boolean() })),
 } satisfies Record<CommandType, z.ZodType>;
 
 export interface CommandSpec<P extends z.ZodType = z.ZodType, R extends z.ZodType = z.ZodType> {

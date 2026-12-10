@@ -32,6 +32,17 @@ The envelope and status semantics are in [architecture §4](../../../docs/archit
 | `session.touch` | R* | any session | – | `{}` | – (not audited; throttled to at most 1 per 15 s; resets the idle timer, research R-6) | AC-203 |
 | `override.cancel` | W | any session | `{ operation, target }` | `{}` | – (audits `override.cancelled`) | AC-302 |
 | `op.status` | R | session of the original actor | `{ opId }` | `{ known: false }` or `{ known: true, response }` (the stored response envelope) | – | arch §6 |
+| `settings.get` | R | any session | – | `{ business: {name, tradeName, address, tin, branchCode, rdoCode}, register: {name, number}, idleLockMinutes }` (absent values are `null`) | – | T042c. Added in Phase 4: the Settings screen needs the current values |
+| `user.list` | R | owner | – | `[{ userId, displayName, username, role, secretKind, active }]`, inactive users included | `PERMISSION_DENIED` | AC-205. Added in Phase 4: reactivating a user needs the inactive ones |
+
+## Sessions (Phase 4, research R-6)
+- `auth.signIn` and a switching `auth.unlock` return a session token: 256 random bits, held only in service memory, bound to the window it was issued to. The client sends it as the envelope's `session` on every later request.
+- A command that needs a session and gets none answers `NOT_SIGNED_IN`; a locked session answers `SESSION_LOCKED`; an ended one answers `SESSION_ENDED` with `details.reason` (`signout`, `switch`, `deactivated`, `secret_reset`, `restart`). A token the service does not know comes from before a restart, so it gets `reason: 'restart'` (AC-207). All three are retryable and never stored: after signing in or unlocking, the same request is sent again with the same `opId`.
+- Public commands (no session): `app.status`, `auth.listUsers`, `auth.signIn`, `session.touch`, `op.status`, and `setup.*` before a store exists. `auth.lock`, `auth.unlock` and `auth.signOut` also accept a locked session. Everything else needs an unlocked one, then the role check of the matrix.
+- A refused permission is audited (`permission.denied`, with the operation) and stored like any refusal. A wrong secret counts toward the delay and is audited, without the secret; `BAD_CREDENTIALS` is stored, `LOCKED_OUT` (retryable, `details.retryAfterSec`) is not.
+- `user.update` refuses a role change between cashier (PIN) and owner/manager (password) with `VALIDATION`: the account would have the wrong kind of secret. The person gets a new account instead.
+- `settings.update` with an `approvalId` answers `APPROVAL_INVALID` until manager overrides exist (US3).
+- The service emits `session.locked` (idle lock) and `session.ended` (deactivated, secret reset, and to every window that connects after a restart) to the affected window.
 
 **No command exists** to update or delete audit entries (AC-402), or to delete a real store (AC-608 moved to S5).
 

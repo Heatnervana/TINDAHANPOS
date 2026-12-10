@@ -1,6 +1,6 @@
 # TindahanPOS: project instructions
 
-Offline Windows desktop point of sale for Philippine sari-sari stores, mini groceries and small retailers. Release 1 is one PC with a local SQLite database per merchant. A future LAN mode has one store host and several tills. **Status: S1 in progress. Phases 1–3 (setup, foundation, US1 store setup) done in the dev build; Phase 4 (US2 accounts) next. Work only from the active Spec Kit `tasks.md`.**
+Offline Windows desktop point of sale for Philippine sari-sari stores, mini groceries and small retailers. Release 1 is one PC with a local SQLite database per merchant. A future LAN mode has one store host and several tills. **Status: S1 in progress. Phases 1–4 (setup, foundation, US1 store setup, US2 accounts) done in the dev build; Phase 5 (US6 data safety) next. Work only from the active Spec Kit `tasks.md`.**
 
 ## Product invariants (never weaken; see constitution)
 - Money is integer centavos (PHP); quantity is integer milli-units. No floating-point money. One domain module owns rounding (ADR-0002).

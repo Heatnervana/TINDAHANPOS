@@ -1,12 +1,27 @@
-// Routes on the service's app.status (data-model.md state diagram). The service decides the mode;
-// the window only shows it.
+// Routes on the service's app.status (data-model.md state diagram) and on this window's session.
+// The service decides the mode, who is signed in and when the screen locks; the window only shows it.
+import { createHeartbeat } from '@tindahanpos/domain';
 import { useCallback, useEffect, useState } from 'react';
+import { LockScreen } from '../features/auth/LockScreen.tsx';
+import { SignIn } from '../features/auth/SignIn.tsx';
+import { SettingsScreen } from '../features/settings/SettingsScreen.tsx';
 import { RecoveryCode } from '../features/setup/RecoveryCode.tsx';
 import { SetupWizard } from '../features/setup/SetupWizard.tsx';
 import { TrainingBanner } from '../features/setup/TrainingBanner.tsx';
 import { Welcome } from '../features/setup/Welcome.tsx';
-import { SignInList } from '../features/sign-in/SignInList.tsx';
-import { errorText, query, type AppStatus } from '../lib/pos.ts';
+import { UsersScreen } from '../features/users/UsersScreen.tsx';
+import {
+  errorText,
+  hasSession,
+  onSessionProblem,
+  query,
+  ROLE_TEXT,
+  sendOnce,
+  setSessionToken,
+  type AppStatus,
+  type SignedIn,
+} from '../lib/pos.ts';
+import { sessionNotice } from '../lib/session-notice.ts';
 import { Button, Screen } from '../ui/controls.tsx';
 
 const MODE_TEXT: Record<AppStatus['mode'], string> = {
@@ -17,17 +32,30 @@ const MODE_TEXT: Record<AppStatus['mode'], string> = {
   upgradeFailed: 'Upgrade could not be completed',
 };
 
+/** R-6: at most one session.touch per 15 s while someone is working. */
+const HEARTBEAT_MS = 15_000;
+
 type View =
   | { kind: 'loading' }
   | { kind: 'unavailable'; text: string }
   | { kind: 'status'; status: AppStatus }
   | { kind: 'setup' }
-  | { kind: 'recoveryCode'; code: string; businessName: string }
-  | { kind: 'home'; businessName: string; codeAlreadyShown?: boolean };
+  | { kind: 'recoveryCode'; code: string; status: AppStatus | null };
+
+type Page = 'home' | 'users' | 'settings';
+
+interface Auth {
+  me: SignedIn;
+  locked: boolean;
+}
 
 export function App() {
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [status, setStatus] = useState<AppStatus | null>(null);
+  const [auth, setAuth] = useState<Auth | null>(null);
+  const [page, setPage] = useState<Page>('home');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [codeAlreadyShown, setCodeAlreadyShown] = useState(false);
 
   const refresh = useCallback(async (): Promise<AppStatus | null> => {
     const r = await query<AppStatus>('app.status');
@@ -39,6 +67,32 @@ export function App() {
     setView({ kind: 'unavailable', text: errorText(r.error) });
     return null;
   }, []);
+
+  const showStatus = useCallback(
+    () =>
+      void refresh().then((s) => {
+        if (s) setView({ kind: 'status', status: s });
+      }),
+    [refresh],
+  );
+
+  const signedIn = useCallback((me: SignedIn) => {
+    setSessionToken(me.session.token);
+    setAuth({ me, locked: false });
+    setPage('home');
+    setNotice(null);
+  }, []);
+
+  /** The session ended without this window asking (AC-205, AC-207): back to sign-in, with why. */
+  const ended = useCallback(
+    (reason: unknown) => {
+      setSessionToken(null);
+      setAuth(null);
+      setNotice(sessionNotice(reason));
+      showStatus();
+    },
+    [showStatus],
+  );
 
   useEffect(() => {
     let live = true;
@@ -56,14 +110,70 @@ export function App() {
     };
   }, []);
 
-  const showStatus = () =>
-    void refresh().then((s) => {
-      if (s) setView({ kind: 'status', status: s });
+  // What the service says about this window's session, as an event or as a refused request.
+  useEffect(() => {
+    const offLocked = window.pos.on('session.locked', () => {
+      if (hasSession()) setAuth((a) => (a ? { ...a, locked: true } : a));
     });
+    const offEnded = window.pos.on('session.ended', (data) => {
+      if (hasSession()) ended(data['reason']);
+    });
+    const offProblem = onSessionProblem((error) => {
+      if (error.code === 'SESSION_LOCKED') setAuth((a) => (a ? { ...a, locked: true } : a));
+      else ended(error.details?.['reason']);
+    });
+    return () => {
+      offLocked();
+      offEnded();
+      offProblem();
+    };
+  }, [ended]);
+
+  const working = auth !== null && !auth.locked;
+
+  const lock = useCallback(() => {
+    void sendOnce('auth.lock').then((r) => {
+      if (r.ok) setAuth((a) => (a ? { ...a, locked: true } : a));
+    });
+  }, []);
+
+  // Heartbeats while someone works, and Ctrl+L to lock (AC-203). Nothing runs while locked.
+  useEffect(() => {
+    if (!working) return;
+    const beat = createHeartbeat({
+      intervalMs: HEARTBEAT_MS,
+      send: () => void query('session.touch'),
+    });
+    const activity = () => beat.activity();
+    const keys = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        lock();
+      }
+    };
+    window.addEventListener('keydown', activity, true);
+    window.addEventListener('pointerdown', activity, true);
+    window.addEventListener('keydown', keys);
+    return () => {
+      beat.stop();
+      window.removeEventListener('keydown', activity, true);
+      window.removeEventListener('pointerdown', activity, true);
+      window.removeEventListener('keydown', keys);
+    };
+  }, [working, lock]);
+
+  const signOut = () => {
+    void sendOnce('auth.signOut').then(() => {
+      setSessionToken(null);
+      setAuth(null);
+      setNotice(null);
+    });
+  };
 
   return (
     <div className="flex h-full flex-col">
       {status?.mode === 'training' && <TrainingBanner />}
+      {working && auth && renderBar(auth.me)}
       {renderView()}
       <footer className="flex justify-between gap-4 border-t border-rule-2 px-6 py-2 text-label text-muted">
         <span data-testid="app-mode" data-mode={status?.mode ?? ''} role="status">
@@ -79,6 +189,39 @@ export function App() {
       </footer>
     </div>
   );
+
+  function renderBar(me: SignedIn) {
+    const can = (p: string) => me.permissions.includes(p);
+    const nav = (target: Page, label: string) => (
+      <Button
+        variant={page === target ? 'primary' : 'secondary'}
+        aria-current={page === target ? 'page' : undefined}
+        onClick={() => setPage(target)}
+      >
+        {label}
+      </Button>
+    );
+    return (
+      <nav
+        className="flex flex-wrap items-center gap-2 border-b border-rule px-6 py-2"
+        aria-label="Main"
+      >
+        <span className="mr-auto text-label text-muted" data-testid="signed-in-as">
+          <span className="font-semibold text-ink">{me.user.displayName}</span> ·{' '}
+          {ROLE_TEXT[me.user.role]}
+        </span>
+        {nav('home', 'Home')}
+        {(can('user.manage') || can('user.resetCashierPin')) && nav('users', 'People')}
+        {nav('settings', 'Settings')}
+        <Button variant="secondary" onClick={lock} data-testid="lock">
+          Lock <span className="ml-2 text-label text-muted">Ctrl+L</span>
+        </Button>
+        <Button variant="secondary" onClick={signOut} data-testid="sign-out">
+          Sign out
+        </Button>
+      </nav>
+    );
+  }
 
   function renderView() {
     switch (view.kind) {
@@ -97,43 +240,24 @@ export function App() {
         return (
           <SetupWizard
             onCancel={showStatus}
-            onCreated={(code, businessName) => {
-              // Only the footer status is refreshed here: a failed status query must never replace
-              // the one-time recovery code before the owner has written it down.
+            onCreated={(code, me) => {
+              if (me) signedIn(me);
+              setCodeAlreadyShown(code === null);
+              // A failed status query must never replace the one-time recovery code, so the view
+              // only changes here, never in the query's callback.
               void query<AppStatus>('app.status').then((r) => {
-                if (r.ok) setStatus(r.result);
+                if (!r.ok) return;
+                setStatus(r.result);
+                if (!code) setView({ kind: 'status', status: r.result });
               });
-              setView(
-                code
-                  ? { kind: 'recoveryCode', code, businessName }
-                  : { kind: 'home', businessName, codeAlreadyShown: true },
-              );
+              if (code) setView({ kind: 'recoveryCode', code, status: null });
             }}
           />
         );
       case 'recoveryCode':
-        return (
-          <RecoveryCode
-            code={view.code}
-            onDone={() => setView({ kind: 'home', businessName: view.businessName })}
-          />
-        );
-      case 'home':
-        return (
-          <Screen title={view.businessName}>
-            <p data-testid="home">
-              Your store is set up. Selling and accounts arrive in the next builds.
-            </p>
-            {view.codeAlreadyShown && (
-              <p data-testid="code-already-shown">
-                The recovery code for this store was already issued and is not shown again. If you
-                did not write it down, sign in as the owner and get a new code.
-              </p>
-            )}
-          </Screen>
-        );
+        return <RecoveryCode code={view.code} onDone={showStatus} />;
       case 'status':
-        return statusView(view.status);
+        return statusView(status ?? view.status);
     }
   }
 
@@ -142,13 +266,53 @@ export function App() {
       case 'noStore':
         return <Welcome onSetUp={() => setView({ kind: 'setup' })} onTrainingOpened={showStatus} />;
       case 'ready':
-      case 'training':
+      case 'training': {
+        const storeName = s.store?.businessName ?? 'TindahanPOS';
+        const training = s.mode === 'training';
+        if (!auth) {
+          return (
+            <SignIn
+              storeName={storeName}
+              training={training}
+              notice={notice}
+              onSignedIn={signedIn}
+            />
+          );
+        }
+        if (auth.locked) {
+          return <LockScreen locked={auth.me} training={training} onUnlocked={signedIn} />;
+        }
+        if (page === 'users') return <UsersScreen me={auth.me} />;
+        if (page === 'settings') {
+          return (
+            <SettingsScreen
+              me={auth.me}
+              training={training}
+              onStoreChanged={() => void refresh()}
+              onTrainingOpened={() => {
+                setSessionToken(null);
+                setAuth(null);
+                // The service switches as soon as the command has committed, before it reads the
+                // next request, so the status query already sees training mode.
+                showStatus();
+              }}
+            />
+          );
+        }
         return (
-          <SignInList
-            storeName={s.store?.businessName ?? 'TindahanPOS'}
-            training={s.mode === 'training'}
-          />
+          <Screen title={storeName}>
+            <p data-testid="home">
+              Signed in as {auth.me.user.displayName}. Selling arrives in the next builds.
+            </p>
+            {codeAlreadyShown && (
+              <p data-testid="code-already-shown">
+                The recovery code for this store was already issued and is not shown again. If you
+                did not write it down, get a new code from Settings once that option arrives.
+              </p>
+            )}
+          </Screen>
         );
+      }
       case 'recovery':
         return (
           <Screen title="TindahanPOS cannot open the store">
