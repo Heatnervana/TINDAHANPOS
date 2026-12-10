@@ -1,0 +1,251 @@
+{
+  "spike": "stack-core",
+  "startedAt": "2026-12-10T03:31:57.659Z",
+  "packaged": false,
+  "execPath": "C:\\Users\\Stat\\Desktop\\POS SYSTEM\\spikes\\stack-core\\node_modules\\electron\\dist\\electron.exe",
+  "versions": {
+    "electron": "45.7.0",
+    "node": "24.23.0",
+    "chrome": "156.0.8078.129",
+    "napi": "10"
+  },
+  "argv": [
+    ".",
+    "--spike-run",
+    "--spike-out=C:\\Users\\Stat\\Desktop\\POS SYSTEM\\specs\\001-store-foundation\\evidence\\raw\\spk-dev-run-1.json"
+  ],
+  "checks": {
+    "nativeHashes": [
+      {
+        "rel": "node_modules/better-sqlite3/prebuilds/win32-x64.node",
+        "ok": true
+      }
+    ],
+    "mainDb": {
+      "ok": true,
+      "sqlite": "3.54.1",
+      "journal": "wal",
+      "synchronous": 2,
+      "rows": 1,
+      "nativeFilesLoaded": [
+        "\\\\?\\C:\\Users\\Stat\\Desktop\\POS SYSTEM\\spikes\\stack-core\\node_modules\\better-sqlite3\\prebuilds\\win32-x64.node"
+      ]
+    },
+    "rendererConsole": [
+      "info: [spike] boot (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [spike] run=true (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [preload] port 1 (C:\\Users\\Stat\\Desktop\\POS SYSTEM\\spikes\\stack-core\\src\\preload.js:5)",
+      "info: [spike] native… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [spike] seed… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [spike] idle scans… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [spike] load (worker report + backup)… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [spike] load (worker report + worker backup)… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [spike] load (inline report + backup, comparison)… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [spike] crash/restart… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "info: [preload] port 1 (C:\\Users\\Stat\\Desktop\\POS SYSTEM\\spikes\\stack-core\\src\\preload.js:5)",
+      "info: [spike] security probes… (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)",
+      "error: Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-0QSsnReKGYKJBqW0AmlT/nKXq7ehw3m0aSUfhxu8v/Y='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked. (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:96)",
+      "error: Connecting to 'https://example.com/' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked. (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:99)",
+      "error: Fetch API cannot load https://example.com/. Refused to connect because it violates the document's Content Security Policy. (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:99)",
+      "error: Loading the image 'https://example.com/x.png' violates the following Content Security Policy directive: \"img-src 'self'\". The action has been blocked. (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/index.html:0)",
+      "info: [spike] done (file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/renderer.js:5)"
+    ],
+    "isLoadingWhenPortReady": true,
+    "portsSent": [
+      1,
+      2
+    ],
+    "serviceStarted": true,
+    "serviceExits": 1,
+    "windowOpenBlocked": [
+      "https://example.com/"
+    ],
+    "renderer": {
+      "t0": "2026-12-10T03:31:58.318Z",
+      "serviceNative": {
+        "pid": 18088,
+        "nativeFilesLoaded": [
+          "\\\\?\\C:\\Users\\Stat\\Desktop\\POS SYSTEM\\spikes\\stack-core\\node_modules\\better-sqlite3\\prebuilds\\win32-x64.node"
+        ],
+        "sqlite": "3.54.1",
+        "journal": "wal",
+        "synchronous": 2
+      },
+      "seed": {
+        "seeded": 100000,
+        "total": 100000,
+        "ms": 1973
+      },
+      "idleScanLatencyMs": {
+        "n": 50,
+        "p50": 1.3,
+        "p95": 2.3,
+        "max": 2.5
+      },
+      "loadWorker": {
+        "mode": "worker",
+        "backupInWorker": false,
+        "scanLatencyMs": {
+          "n": 75,
+          "p50": 337.6,
+          "p95": 699.7,
+          "max": 803.3
+        },
+        "frames": {
+          "frames": 929,
+          "maxGapMs": 18,
+          "gapsOver50ms": 0
+        },
+        "reports": {
+          "n": 23,
+          "rows": 34000,
+          "msP50": 182,
+          "where": "worker thread"
+        },
+        "backups": {
+          "n": 23,
+          "bytes": 4677632,
+          "msP50": 658,
+          "integrity": [
+            "ok"
+          ]
+        }
+      },
+      "loadAllWorkers": {
+        "mode": "worker",
+        "backupInWorker": true,
+        "scanLatencyMs": {
+          "n": 75,
+          "p50": 1,
+          "p95": 2.5,
+          "max": 135.5
+        },
+        "frames": {
+          "frames": 919,
+          "maxGapMs": 17,
+          "gapsOver50ms": 0
+        },
+        "reports": {
+          "n": 23,
+          "rows": 34000,
+          "msP50": 153,
+          "where": "worker thread"
+        },
+        "backups": {
+          "n": 23,
+          "bytes": 4677632,
+          "msP50": 608,
+          "integrity": [
+            "ok"
+          ]
+        }
+      },
+      "loadInline": {
+        "mode": "inline",
+        "backupInWorker": false,
+        "scanLatencyMs": {
+          "n": 50,
+          "p50": 205,
+          "p95": 538.7,
+          "max": 580.9
+        },
+        "frames": {
+          "frames": 662,
+          "maxGapMs": 17,
+          "gapsOver50ms": 0
+        },
+        "reports": {
+          "n": 16,
+          "rows": 34000,
+          "msP50": 145,
+          "where": "service thread"
+        },
+        "backups": {
+          "n": 16,
+          "bytes": 4677632,
+          "msP50": 532,
+          "integrity": [
+            "ok"
+          ]
+        }
+      },
+      "crashRestart": {
+        "killedPid": 18088,
+        "newPid": 5496,
+        "msToDownEvent": 3,
+        "msToReconnected": 269,
+        "uiTextWhileDown": "Reconnecting to the store service…",
+        "inflightScanDuringOutage": "rejected: service down",
+        "first": {
+          "writeId": 1
+        },
+        "before": {
+          "writes": 1,
+          "results": 1
+        },
+        "after": {
+          "writes": 1,
+          "results": 1
+        },
+        "replay": {
+          "writeId": 1,
+          "replayed": true
+        },
+        "afterReplay": {
+          "writes": 1,
+          "results": 1
+        },
+        "committedDataIntact": true,
+        "replayDidNotDuplicate": true
+      },
+      "security": {
+        "normalUseViolations": 0,
+        "probes": {
+          "inlineScriptRan": false,
+          "evalAllowed": false,
+          "remoteFetch": "blocked: TypeError",
+          "remoteImage": "blocked",
+          "windowOpen": "denied",
+          "nodeInRenderer": {
+            "require": "undefined",
+            "process": "undefined",
+            "module": "undefined"
+          },
+          "exposedApi": [
+            "isRun",
+            "killService",
+            "report"
+          ]
+        },
+        "violationsFromProbes": [
+          {
+            "directive": "script-src-elem",
+            "blocked": "inline"
+          },
+          {
+            "directive": "script-src",
+            "blocked": "eval"
+          },
+          {
+            "directive": "connect-src",
+            "blocked": "https://example.com/"
+          },
+          {
+            "directive": "img-src",
+            "blocked": "https://example.com/x.png"
+          }
+        ]
+      }
+    },
+    "navBlocked": [
+      "https://example.com/"
+    ],
+    "urlAfterNavProbe": "file:///C:/Users/Stat/Desktop/POS%20SYSTEM/spikes/stack-core/src/index.html",
+    "blockedRequests": [],
+    "mainNativeFilesAtEnd": [
+      "\\\\?\\C:\\Users\\Stat\\Desktop\\POS SYSTEM\\spikes\\stack-core\\node_modules\\better-sqlite3\\prebuilds\\win32-x64.node"
+    ]
+  },
+  "errors": [],
+  "finishedAt": "2026-12-10T03:32:54.548Z"
+}

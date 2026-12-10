@@ -1,0 +1,69 @@
+{
+  "appDir": "C:\\Users\\Stat\\Desktop\\POS SYSTEM\\spikes\\stack-core\\release\\win-unpacked",
+  "startedAt": "2026-12-10T03:52:47.903Z",
+  "tests": {
+    "packagedBaseline": {
+      "code": 0,
+      "signal": null,
+      "ms": 65365,
+      "output": "\r\n",
+      "resultFile": "C:\\Users\\Stat\\AppData\\Local\\Temp\\claude\\s\\491319773389\\scratchpad\\spk15\\packaged-run.json",
+      "wroteResults": true
+    },
+    "runAsNode": {
+      "code": 0,
+      "signal": null,
+      "ms": 6597,
+      "output": "\r\n",
+      "markerCreated": false,
+      "pass": true
+    },
+    "nodeOptions": {
+      "code": 0,
+      "signal": null,
+      "ms": 6584,
+      "output": "\r\n",
+      "markerCreated": false,
+      "pass": true
+    },
+    "inspect": {
+      "code": 0,
+      "signal": null,
+      "ms": 6722,
+      "output": "\r\n",
+      "debuggerPortOpened": false,
+      "pass": true
+    },
+    "remoteDebugging": {
+      "code": 3,
+      "signal": null,
+      "ms": 197,
+      "output": "\r\n",
+      "portOpenedBriefly": false,
+      "appRefused": true,
+      "pass": true,
+      "note": "Chromium opens the port before app code runs; the app refuses and exits. Residual window = ms until exit."
+    },
+    "tamperedAsar": {
+      "code": 1,
+      "signal": null,
+      "ms": 23711,
+      "output": "\r\nASAR Integrity Violation: got a hash mismatch (f6ef13109e0ff2ca5b4694271948f23c662e68e71c78e10927db5f0d4b56bc27 vs 6c5dcc6d613cf67ef324c46e67f82f685e1558e02db6a660d8ae971bac7e2575)\n",
+      "byteChangedAt": 419886,
+      "wroteResults": false,
+      "pass": true
+    },
+    "tamperedNative": {
+      "code": 4,
+      "signal": null,
+      "ms": 21473,
+      "output": "\r\n",
+      "appErrors": [
+        "native module hash mismatch: node_modules/better-sqlite3/prebuilds/win32-x64.node"
+      ],
+      "mainDbOpened": false,
+      "pass": true
+    }
+  },
+  "finishedAt": "2026-12-10T03:55:19.966Z"
+}

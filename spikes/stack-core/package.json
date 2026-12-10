@@ -1,0 +1,67 @@
+{
+  "name": "tindahanpos-spike-stack-core",
+  "private": true,
+  "version": "0.0.1",
+  "description": "THROWAWAY spike for SPK-01/05/15. Never merged into apps/ or packages/.",
+  "main": "src/main.js",
+  "scripts": {
+    "hash": "node tools/hash-native.js",
+    "start": "npm run hash && electron .",
+    "pack": "npm run hash && electron-builder --win --x64 --dir",
+    "dist": "npm run hash && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ph.tindahanpos.spike",
+    "productName": "TindahanPOS Spike",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**",
+      "package.json",
+      "!node_modules/better-sqlite3/{src,deps}/**",
+      "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node",
+      "!node_modules/better-sqlite3/prebuilds/win32-arm64.node",
+      "!node_modules/better-sqlite3/binding.gyp"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "npmRebuild": false,
+    "nodeGypRebuild": false,
+    "buildDependenciesFromSource": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": false
+    }
+  }
+}

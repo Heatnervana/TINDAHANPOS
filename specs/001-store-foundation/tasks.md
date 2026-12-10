@@ -28,9 +28,9 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 
 ## Phase 0: Blocking spikes (throwaway code under `spikes/`, never merged into apps/packages)
 
-- [ ] T001 SPK-01: a packaged better-sqlite3 13 loads in an NSIS per-machine build on clean Win11 (main + utilityProcess). Record evidence in `specs/001-store-foundation/evidence/spk-01.md`
-- [ ] T002 SPK-05: utilityProcess responsiveness and crash-restart behavior. Evidence in `evidence/spk-05.md`
-- [ ] T003 SPK-15: fuses, ASAR integrity, CSP and navigation lockdown with an unpacked `.node`. Evidence in `evidence/spk-15.md`
+- [ ] T001 SPK-01: a packaged better-sqlite3 13 loads in an NSIS per-machine build on clean Win11 (main + utilityProcess). Record evidence in `specs/001-store-foundation/evidence/spk-01.md`. *Dev-PC part PASSED 2026-12-10 ([evidence](evidence/spk-01.md)); open: per-machine install, clean Win10/11 VMs*
+- [ ] T002 SPK-05: utilityProcess responsiveness and crash-restart behavior. Evidence in `evidence/spk-05.md`. *PASSED on the dev PC 2026-12-10 with the worker-thread amendment ([evidence](evidence/spk-05.md)); open: ENV-B timing*
+- [ ] T003 SPK-15: fuses, ASAR integrity, CSP and navigation lockdown with an unpacked `.node`. Evidence in `evidence/spk-15.md`. *PASSED on the dev PC 2026-12-10 with the app:// and native-hash amendments ([evidence](evidence/spk-15.md)); open: clean-VM repeat*
 - [ ] T076 SPK-03: commit durability under `synchronous=FULL` with `taskkill /F` and VM power-off ×50, plus the commit latency p50/p95 on ENV-B. Evidence `evidence/spk-03.md` (gate G-B; may run in parallel with Phase 1)
 - [ ] T004 Record the outcome in docs/adr/0001-desktop-stack.md (Accept, or Amend with the fallback) and update docs/handoff.md
 
