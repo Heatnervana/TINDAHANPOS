@@ -97,12 +97,11 @@ const PROBES: Record<string, Probe | { todo: string }> = {
   ) => {
     const deps = { root: fx.root, appVersion: '0.1.0+test', clock: fx.clock };
     const first = openTrainingStore(deps);
-    const responses = [
-      fx.w('setup.openTraining', {}, token),
-      fx.w('training.reset', { storeId: first.storeId }, token),
-    ];
+    const responses = [fx.w('training.reset', { storeId: first.storeId }, token)];
     const current = openTrainingStore(deps).storeId;
     responses.push(fx.w('training.delete', { storeId: current }, token));
+    // Last: opening training ends this window's real-store session (a switch).
+    responses.push(fx.w('setup.openTraining', {}, token));
     return responses;
   },
 };

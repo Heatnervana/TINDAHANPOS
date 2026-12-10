@@ -222,7 +222,7 @@ describe('setup through the service host', () => {
       result: {
         mode: 'ready',
         store: { kind: 'real', businessName: 'Sari-Sari ni Aling Nena' },
-        schemaVersion: 1,
+        schemaVersion: 2,
       },
     });
     expect(await send({ opId, type: 'setup.createStore', v: 1, payload: valid() })).toEqual({

@@ -7,9 +7,9 @@ Scope: T027a, T035, T036, T037, T038, T039, T040, T041, T042a, T042b, T042c, T04
 
 | Check | Command | Result |
 |---|---|---|
-| Typecheck, lint, format, unit tests | `npm run verify` | exit 0 · 25 files · **219 tests passed, 25 todo** (158 before Phase 4) |
-| E2E (real Electron app, unpackaged build) | `npm run e2e` | **11 passed** (5 shell + 3 US1 + 3 US2) |
-| Fault harnesses | `npm run fault` | **15 passed** in 143 s: setup (9, as in Phase 3) + user.create (6, below) |
+| Typecheck, lint, format, unit tests | `npm run verify` | exit 0 · 26 files · **228 tests passed, 25 todo** (158 before Phase 4; 219 at the Phase 4 commit, +9 from the review fixes) |
+| E2E (real Electron app, unpackaged build) | `npm run e2e` | **13 passed** (5 shell + 3 US1 + 5 US2) |
+| Fault harnesses | `npm run fault` | **15 passed** (217 s after the review fixes): setup (9, as in Phase 3) + user.create (6, below) |
 
 ## Tests added
 
@@ -65,5 +65,20 @@ Every step reaches its control with Tab (the test presses Tab until the control 
 - **Two read commands added**: `settings.get` (any session; the Settings screen needs current values) and `user.list` (owner; reactivating a user needs inactive users). Both are coordinator decisions, recorded here for review.
 - `user.update` refuses a cashier ↔ manager/owner role change with `VALIDATION` (the secret kind would not match); the person gets a new account.
 
-## Review status
-No code review of Phase 4 yet. The screens were checked from screenshots (Home, Add person, People, Settings, lock, PIN error, sign-in at 1350×730). They have not had an Impeccable review.
+## Code review (2026-12-10) and fixes
+`/code-review high` of 4fe0601 found 8 issues; all are fixed. The new tests were written first and failed for the stated reason: the red run had 8 failures. They are in `packages/service/test/sessions.review.test.ts`, `idle.test.ts` and `tests/e2e/specs/us2-accounts.spec.ts`.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | If the idle-lock audit entry could not be written (disk full), every request from that window failed with INTERNAL | The lock is set in memory first. Its audit entry and event are best effort, and a failure is reported through `onInternalError` |
+| 2 | A retry of a committed write got a session error instead of its stored result (after a restart or lock) | An identical request (same opId, type and payload hash) is replayed before the session check |
+| 3 | Locking right after setup left the one-time recovery code on screen, with a menu bar that did nothing | The menu bar shows only on store screens. A lock during the recovery code shows the lock screen; unlocking shows the code again |
+| 4 | `op.status` was public and answered anyone | It needs a session (locked is fine) and answers only the sender. **Migration 0002** adds `operation_result.actor_user_id` (the store schema is now version 2) |
+| 5 | Opening training from Settings ended the real session as `restart`, with no audit entry | The command ends the opener's session as `switch`, audited, in its own transaction |
+| 6 | The heartbeat throttle used the wall clock: a clock set back stalled it, and the screen locked during use | It uses `performance.now()` |
+| 7 | An owner who demoted themselves kept the owner menus; every click was refused and audited | Editing yourself updates the name, role and menus at once |
+| 8 | Sessions of closed or reloaded windows stayed live and were idle-locked later | When the last port of a window closes, its sessions end as a sign-out (`cause: windowClosed`) |
+
+Also fixed while verifying: `auth.test.ts` checked that a new PIN never appears in the store with a plain substring test, and '2468' matched by chance inside a random hash. Those checks now match whole values only.
+
+The screens were checked from screenshots (Home, Add person, People, Settings, lock, PIN error, sign-in at 1350×730). They have not had an Impeccable review.

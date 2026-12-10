@@ -89,9 +89,27 @@ describe('idle lock in the service', () => {
   });
 });
 
+/** The heartbeat measures time with performance.now(), so the fake clock must move it too. */
+const FAKE = ['setTimeout', 'clearTimeout', 'Date', 'performance'] as const;
+
 describe('renderer heartbeat (R-6)', () => {
+  it('a wall-clock change does not delay the next beat (review 6)', () => {
+    vi.useFakeTimers({ toFake: [...FAKE] });
+    try {
+      let sent = 0;
+      const beat = createHeartbeat({ intervalMs: 15_000, send: () => (sent += 1) });
+      beat.activity();
+      vi.setSystemTime(Date.now() - 20 * 60_000); // Windows sets the clock back 20 minutes
+      vi.advanceTimersByTime(15_000);
+      beat.activity();
+      expect(sent).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends at most one session.touch per 15 s, and the last activity is never lost', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: [...FAKE] });
     try {
       const sent: number[] = [];
       const beat = createHeartbeat({ intervalMs: 15_000, send: () => sent.push(Date.now()) });

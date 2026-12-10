@@ -17,7 +17,10 @@ async function tabTo(page: Page, target: Locator, max = 25): Promise<void> {
 }
 
 /** First-run setup by keyboard; afterwards the owner is signed in (AC-102). */
-async function setUpStore(page: Page): Promise<void> {
+async function setUpStore(
+  page: Page,
+  lockDuringRecoveryCode?: (page: Page) => Promise<void>,
+): Promise<void> {
   await expect(page.getByTestId('start-setup')).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.type(STORE);
@@ -33,6 +36,7 @@ async function setUpStore(page: Page): Promise<void> {
   }
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('recovery-saved')).toBeFocused();
+  await lockDuringRecoveryCode?.(page);
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
@@ -152,6 +156,57 @@ test('the owner changes the business name and the idle lock in Settings (T042c)'
     await tabTo(page, page.getByRole('button', { name: 'Home' }));
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Aling Nena Store' })).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test('locking hides the one-time recovery code, and unlocking shows it again (review 3)', async () => {
+  const { app, close } = await launchApp();
+  try {
+    const page = await app.firstWindow();
+    await setUpStore(page, async (p) => {
+      const code = await p.getByTestId('recovery-code').textContent();
+      await expect(p.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+      await p.keyboard.press('Control+L');
+      await expect(p.getByRole('heading', { name: 'Screen locked' })).toBeVisible();
+      await expect(p.getByTestId('recovery-code')).toHaveCount(0);
+      await expect(p.getByLabel('Password for Nena Santos')).toBeFocused();
+      await p.keyboard.type(OWNER_PASSWORD);
+      await p.keyboard.press('Enter');
+      await expect(p.getByTestId('recovery-code')).toHaveText(code ?? '');
+      await p.getByTestId('recovery-saved').focus();
+    });
+  } finally {
+    await close();
+  }
+});
+
+test('an owner who makes themselves a manager gets the manager menus at once (review 7)', async () => {
+  const { app, close } = await launchApp();
+  try {
+    const page = await app.firstWindow();
+    await setUpStore(page);
+    await page.getByRole('button', { name: 'People' }).click();
+    // A second owner first: the store must keep one (AC-206).
+    await page.getByTestId('add-user').click();
+    await page.getByLabel('Name', { exact: true }).fill('Lito Santos');
+    await page.getByLabel('Username').fill('lito');
+    await page.getByLabel('Role').selectOption('owner');
+    await page.getByLabel('Password (at least 8 characters)').fill('synthetic-pass-2');
+    await page.getByLabel('Type the password again').fill('synthetic-pass-2');
+    await page.getByTestId('add-user-submit').click();
+    await expect(page.getByTestId('users-done')).toHaveText('Lito Santos can now sign in.');
+    await page
+      .getByTestId('person-row')
+      .filter({ hasText: 'Nena Santos' })
+      .getByRole('button', { name: 'Edit' })
+      .click();
+    await page.getByLabel('Role').selectOption('manager');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('signed-in-as')).toHaveText('Nena Santos · Manager');
+    await expect(page.getByRole('heading', { name: 'Cashier PINs' })).toBeVisible();
+    await expect(page.getByTestId('add-user')).toHaveCount(0);
   } finally {
     await close();
   }

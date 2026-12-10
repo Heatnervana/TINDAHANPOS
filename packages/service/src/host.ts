@@ -455,7 +455,17 @@ export function startServiceHost(
       const ctx: CallContext = { webContentsId: msg.webContentsId };
       ports.set(port, ctx);
       port.onMessage((data) => onPortMessage(port, ctx, data));
-      port.onClose(() => ports.delete(port));
+      port.onClose(() => {
+        ports.delete(port);
+        // The window is gone or reloaded (its token went with it): end its sessions, unless
+        // another port of the same window is still open.
+        if ([...ports.values()].some((c) => c.webContentsId === ctx.webContentsId)) return;
+        try {
+          current?.runtime.windowClosed(ctx.webContentsId);
+        } catch (e) {
+          log?.error('ending window sessions failed', { errorName: (e as Error).name });
+        }
+      });
       port.start();
       // A window that connects later still learns the current disk state.
       if (lastDiskState)

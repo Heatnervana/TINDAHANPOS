@@ -1,6 +1,6 @@
 // Routes on the service's app.status (data-model.md state diagram) and on this window's session.
 // The service decides the mode, who is signed in and when the screen locks; the window only shows it.
-import { createHeartbeat } from '@tindahanpos/domain';
+import { createHeartbeat, ROLE_PERMISSIONS } from '@tindahanpos/domain';
 import { useCallback, useEffect, useState } from 'react';
 import { LockScreen } from '../features/auth/LockScreen.tsx';
 import { SignIn } from '../features/auth/SignIn.tsx';
@@ -9,7 +9,7 @@ import { RecoveryCode } from '../features/setup/RecoveryCode.tsx';
 import { SetupWizard } from '../features/setup/SetupWizard.tsx';
 import { TrainingBanner } from '../features/setup/TrainingBanner.tsx';
 import { Welcome } from '../features/setup/Welcome.tsx';
-import { UsersScreen } from '../features/users/UsersScreen.tsx';
+import { UsersScreen, type MeChange } from '../features/users/UsersScreen.tsx';
 import {
   errorText,
   hasSession,
@@ -81,6 +81,22 @@ export function App() {
     setAuth({ me, locked: false });
     setPage('home');
     setNotice(null);
+  }, []);
+
+  /** The signed-in person edited themselves: new name or role, so new menus (review 7). */
+  const meChanged = useCallback((change: MeChange) => {
+    setAuth((a) => {
+      if (!a) return a;
+      const role = change.role ?? a.me.user.role;
+      return {
+        ...a,
+        me: {
+          ...a.me,
+          user: { ...a.me.user, displayName: change.displayName ?? a.me.user.displayName, role },
+          permissions: [...ROLE_PERMISSIONS[role]],
+        },
+      };
+    });
   }, []);
 
   /** The session ended without this window asking (AC-205, AC-207): back to sign-in, with why. */
@@ -173,7 +189,7 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       {status?.mode === 'training' && <TrainingBanner />}
-      {working && auth && renderBar(auth.me)}
+      {working && auth && view.kind === 'status' && renderBar(auth.me)}
       {renderView()}
       <footer className="flex justify-between gap-4 border-t border-rule-2 px-6 py-2 text-label text-muted">
         <span data-testid="app-mode" data-mode={status?.mode ?? ''} role="status">
@@ -255,6 +271,10 @@ export function App() {
           />
         );
       case 'recoveryCode':
+        // Locking (Ctrl+L or idle) hides the one-time code; unlocking shows it again (review 3).
+        if (auth?.locked) {
+          return <LockScreen locked={auth.me} training={false} onUnlocked={signedIn} />;
+        }
         return <RecoveryCode code={view.code} onDone={showStatus} />;
       case 'status':
         return statusView(status ?? view.status);
@@ -282,7 +302,7 @@ export function App() {
         if (auth.locked) {
           return <LockScreen locked={auth.me} training={training} onUnlocked={signedIn} />;
         }
-        if (page === 'users') return <UsersScreen me={auth.me} />;
+        if (page === 'users') return <UsersScreen me={auth.me} onMeChanged={meChanged} />;
         if (page === 'settings') {
           return (
             <SettingsScreen

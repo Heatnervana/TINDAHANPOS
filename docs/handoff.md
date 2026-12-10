@@ -3,9 +3,9 @@
 **Updated**: 2026-12-10 · **Phase**: S1 in progress. Phases 1–2 done; **Phases 3–4 (US1 setup, US2 accounts) done in the dev build**; Phase 4 code review next, then Phase 5 (US6 data safety).
 
 ## Current task
-Phase 4 (US2) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)): permission matrix in the domain and enforced in the service, PIN/password sign-in with in-memory session tokens bound to the window, lock (Ctrl+L and idle, service-side) and switch user, the progressive delay kept across restarts, user lifecycle with the last-owner guard, settings, and the restart notice. The owner is signed in straight after setup. 219 unit tests (+25 todo matrix cells for later stories), 11 e2e and `npm run fault` (setup + user.create, 15 tests) pass. Not yet code-reviewed.
+Phase 4 (US2) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)): permission matrix in the domain and enforced in the service, PIN/password sign-in with in-memory session tokens bound to the window, lock (Ctrl+L and idle, service-side) and switch user, the progressive delay kept across restarts, user lifecycle with the last-owner guard, settings, and the restart notice. The owner is signed in straight after setup. Code-reviewed (8 findings, all fixed; migration 0002 adds `operation_result.actor_user_id`): 228 unit tests (+25 todo matrix cells for later stories), 13 e2e and `npm run fault` (setup + user.create, 15 tests) pass.
 
-**Next:** a code review of Phase 4 (`/code-review` on the Phase 4 commit), then Phase 5 / US6 (data safety) from tasks.md.
+**Next:** Phase 5 / US6 (data safety) from tasks.md. The store schema is now version 2, so US6's upgrade tests have a real migration to exercise.
 
 **Open items from Phase 4:**
 1. Two read commands were added to the contract by the coordinator: `settings.get` and `user.list` (contracts/commands.md). The owner should confirm them.
@@ -75,7 +75,7 @@ Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-reco
 | Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Elevated install of `apps/desktop/release/TindahanPOS-Setup-0.1.0.exe` (needs the owner's UAC OK), then check the `%PROGRAMDATA%\TindahanPOS` ACL and keep-on-uninstall |
 | Phase 2 foundation (T011–T025) | **Done 2026-12-10**: 97 unit/integration tests and 5 e2e pass (after the review fixes); `npm run verify` exit 0 ([evidence](../specs/001-store-foundation/evidence/phase2.md)) | – |
 | Phase 3 US1 (T026–T033) | **Done in the dev build 2026-12-10**, reviewed and fixed: 158 tests, 8 e2e, `npm run fault` 9 passed ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)) | T034/T027b on ENV-A |
-| Phase 4 US2 (T035–T042c, T027a) | **Done in the dev build 2026-12-10**: 219 tests + 25 todo, 11 e2e, `npm run fault` 15 passed ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)) | Code review; owner confirms `settings.get` / `user.list` |
+| Phase 4 US2 (T035–T042c, T027a) | **Done in the dev build 2026-12-10**, reviewed and fixed: 228 tests + 25 todo, 13 e2e, `npm run fault` 15 passed ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)) | Owner confirms `settings.get` / `user.list` |
 | Other spikes | Planned, not run | SPK-03 (T076) next; printing spikes before S2 |
 | Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |
 | Impeccable engine binary | Git-ignored (25 MB) | After a fresh clone, restore it per tooling §7 |
@@ -91,4 +91,4 @@ Outside the project: `C:\Users\Stat\src\pos-tooling-refs\` (reference clones). A
 - Phase 1: `evidence/setup.md`. Phase 2: `evidence/phase2.md`. Phase 3: `evidence/us1-setup.md`. Phase 4: `evidence/us2-accounts.md`.
 
 ## Next session prompt
-> Read docs/handoff.md and specs/001-store-foundation/evidence/us2-accounts.md. Run a code review of the Phase 4 commit and fix what it finds. Then start Phase 5 (US6 data safety) of specs/001-store-foundation/tasks.md: failing tests first, then the code. Run `npm run verify`, `npm run e2e` and `npm run fault`, record the evidence, tick the tasks and commit locally.
+> Read docs/handoff.md and specs/001-store-foundation/evidence/us2-accounts.md. Start Phase 5 (US6 data safety) of specs/001-store-foundation/tasks.md: failing tests first, then the code. Run `npm run verify`, `npm run e2e` and `npm run fault`, record the evidence, tick the tasks and commit locally.

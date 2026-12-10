@@ -60,11 +60,13 @@ export function attach({
   const file = path.join(root, 'stores', storeId, 'store.db');
   const db: Db = openStore(file);
   const events: Array<{ webContentsId: number; event: ServiceEvent }> = [];
+  const internalErrors: Array<{ type: string; error: unknown }> = [];
   const runtime: StoreRuntime = createStoreRuntime({
     db,
     kind: 'real',
     deps: { root, appVersion: '0.1.0+test', clock },
     onEvent: (webContentsId, event) => events.push({ webContentsId, event }),
+    onInternalError: (type, _opId, error) => internalErrors.push({ type, error }),
   });
   let closed = false;
   /** Graceful stop: the runtime ends its sessions, then the file is closed. */
@@ -202,6 +204,7 @@ export function attach({
     db,
     runtime,
     events,
+    internalErrors,
     send,
     w,
     r,

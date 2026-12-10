@@ -55,7 +55,7 @@ describe('app.status modes', () => {
       result: {
         mode: 'ready',
         store: { storeId, kind: 'real', businessName: 'Status Store' },
-        schemaVersion: 1,
+        schemaVersion: 2,
       },
     });
   });

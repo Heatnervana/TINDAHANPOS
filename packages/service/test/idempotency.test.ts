@@ -198,18 +198,26 @@ describe('idempotent write commands', () => {
 });
 
 describe('op.status (architecture §6)', () => {
-  it('returns the stored response for a known opId and known:false otherwise', () => {
-    const { send } = setup();
+  it('needs a session and answers only the sender of the command', () => {
+    const { send, bus } = setup();
     const opId = newUuidV7();
     const done = send(opId, 'test.increment', { by: 4 });
-    expect(send(undefined, 'op.status', { opId })).toEqual({
-      status: 'ok',
-      result: { known: true, response: done },
+    // Sent without a session, so the command has no recorded sender: op.status needs a session
+    // and answers only the sender (sessions.review.test.ts covers a signed-in sender).
+    expect(send(undefined, 'op.status', { opId })).toMatchObject({
+      status: 'rejected',
+      error: { code: 'NOT_SIGNED_IN' },
     });
-    expect(send(undefined, 'op.status', { opId: newUuidV7() })).toEqual({
-      status: 'ok',
-      result: { known: false },
-    });
+    expect(
+      bus.dispatch(
+        { type: 'op.status', v: 1, payload: { opId } },
+        {
+          webContentsId: 1,
+          session: { token: 't', userId: 'someone', role: 'owner', locked: false },
+        },
+      ),
+    ).toEqual({ status: 'ok', result: { known: false } });
+    expect(done).toMatchObject({ status: 'ok' });
   });
 });
 

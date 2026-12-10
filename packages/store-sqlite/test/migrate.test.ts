@@ -9,7 +9,7 @@ function mig(version: number, name: string, sql: string): Migration {
 }
 
 describe('migrate', () => {
-  it('applies the foundation migration once and records it', () => {
+  it('applies every migration once and records each', () => {
     const db = openStore(path.join(tempDir(), 'store.db'));
     const first = migrate(db, { appVersion: '0.1.0+1.abcdef0' });
     expect(first).toMatchObject({ fromVersion: 0, toVersion: MIGRATIONS.length });
@@ -19,13 +19,30 @@ describe('migrate', () => {
     const ledger = db
       .prepare('select version, name, checksum, app_version from schema_migration')
       .all();
-    expect(ledger).toEqual([
-      {
-        version: 1,
-        name: '0001_foundation.sql',
-        checksum: MIGRATIONS[0]?.checksum,
+    expect(ledger).toEqual(
+      MIGRATIONS.map((m) => ({
+        version: m.version,
+        name: m.name,
+        checksum: m.checksum,
         app_version: '0.1.0+1.abcdef0',
-      },
+      })),
+    );
+    expect(MIGRATIONS.map((m) => m.name)).toEqual([
+      '0001_foundation.sql',
+      '0002_operation_actor.sql',
+    ]);
+    db.close();
+  });
+
+  it('0002 adds the sender of each stored command; rows stored before it keep no sender', () => {
+    const db = openStore(path.join(tempDir(), 'store.db'));
+    migrate(db, { appVersion: 't', migrations: MIGRATIONS.slice(0, 1) });
+    db.prepare(
+      "insert into operation_result (op_id, type, request_hash, status, result_json, committed_at_utc) values ('old', 'user.create', ?, 'ok', '{}', '2026-12-10T00:00:00.000Z')",
+    ).run('a'.repeat(64));
+    expect(migrate(db, { appVersion: 't' })).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    expect(db.prepare('select op_id, actor_user_id from operation_result').all()).toEqual([
+      { op_id: 'old', actor_user_id: null },
     ]);
     db.close();
   });

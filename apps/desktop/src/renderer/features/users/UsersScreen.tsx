@@ -28,7 +28,20 @@ type Panel =
 const firstIssue = (r: { success: boolean; error?: { issues: Array<{ message: string }> } }) =>
   r.success ? undefined : (r.error?.issues[0]?.message ?? 'Check this value.');
 
-export function UsersScreen({ me }: { me: SignedIn }) {
+/** What changed about the signed-in person when they edited themselves. */
+export interface MeChange {
+  displayName?: string;
+  role?: Role;
+}
+
+export function UsersScreen({
+  me,
+  onMeChanged,
+}: {
+  me: SignedIn;
+  /** The service reads the role on every request; the window updates its menus to match. */
+  onMeChanged: (change: MeChange) => void;
+}) {
   const owner = me.permissions.includes('user.manage');
   const [people, setPeople] = useState<Person[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -89,7 +102,10 @@ export function UsersScreen({ me }: { me: SignedIn }) {
         <EditPerson
           person={panel.person}
           onCancel={() => setPanel({ kind: 'none' })}
-          onDone={finish}
+          onDone={(text, change) => {
+            if (panel.person.userId === me.user.userId) onMeChanged(change);
+            finish(text);
+          }}
         />
       )}
       {panel.kind === 'reset' && (
@@ -273,7 +289,7 @@ function EditPerson({
 }: {
   person: Person;
   onCancel: () => void;
-  onDone: (t: string) => void;
+  onDone: (t: string, change: MeChange) => void;
 }) {
   const [name, setName] = useState(person.displayName);
   const [role, setRole] = useState<Role>(person.role);
@@ -290,15 +306,15 @@ function EditPerson({
     setError(issue);
     setFormError(null);
     if (issue) return;
-    const changes = {
-      ...(name.trim() !== person.displayName ? { displayName: name } : {}),
+    const changes: MeChange = {
+      ...(name.trim() !== person.displayName ? { displayName: name.trim() } : {}),
       ...(role !== person.role ? { role } : {}),
     };
     if (Object.keys(changes).length === 0) return onCancel();
     setBusy(true);
     const r = await intent.send('user.update', { userId: person.userId, ...changes });
     setBusy(false);
-    if (r.ok) onDone(`${name.trim()} was updated.`);
+    if (r.ok) onDone(`${name.trim()} was updated.`, changes);
     else setFormError(errorText(r.error));
   }
 

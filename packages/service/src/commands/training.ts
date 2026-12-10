@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DEMO_ACCOUNTS, isUuidV7, newUuidV7, COMMANDS } from '@tindahanpos/contracts';
 import { AuditWriter, migrate, openStore, type Db } from '@tindahanpos/store-sqlite';
 import { authorize } from '../auth/credentials.ts';
-import { defineCommand } from '../bus.ts';
+import { defineCommand, type HandlerArgs } from '../bus.ts';
 import { Rejection } from '../rejection.ts';
 import { hashSecret } from '../secrets.ts';
 import { storeFolders, trainingDir, trainingStoreFile } from '../store-files.ts';
@@ -155,6 +155,8 @@ export interface TrainingCommandDeps extends StoreDeps {
   onTrainingRemoved?: (storeId: string) => void;
   /** The host switches to the training store (opened from Settings by an owner or manager). */
   onTrainingOpened?: (opened: OpenedTraining) => void;
+  /** Ends the opener's real-store session in the command's transaction (audited as a switch). */
+  endSession?: (args: HandlerArgs<unknown>) => void;
 }
 
 /** Commands run from the real store: open training (Settings, US2), reset and delete. */
@@ -181,6 +183,7 @@ export function trainingCommands(deps: TrainingCommandDeps) {
         const { db, opId } = args;
         assertTrainingAvailable(fiscalStatus(db));
         const opened = openTrainingStore(deps, opId);
+        deps.endSession?.(args);
         deps.onTrainingOpened?.(opened);
         return opened;
       },

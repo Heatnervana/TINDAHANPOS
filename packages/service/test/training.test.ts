@@ -114,7 +114,11 @@ function realBus(root: string, extra: Partial<Parameters<typeof trainingCommands
     audit: new AuditWriter(db, systemClock),
     handlers: trainingCommands({ ...deps(root), onTrainingRemoved: () => removed++, ...extra }),
   });
-  const owner = { userId: newUuidV7(), role: 'owner' as const };
+  // A real user: stored commands record who sent them (operation_result.actor_user_id).
+  const ownerRow = db.prepare("SELECT user_id FROM app_user WHERE role = 'owner'").get() as {
+    user_id: string;
+  };
+  const owner = { userId: ownerRow.user_id, role: 'owner' as const };
   const call = (type: string, payload: unknown, actor?: CallContext['actor']) =>
     bus.dispatch(
       { opId: newUuidV7(), type, v: 1, payload },

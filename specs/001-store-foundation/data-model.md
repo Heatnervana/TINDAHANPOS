@@ -102,6 +102,7 @@ Triggers: `BEFORE UPDATE` and `BEFORE DELETE` → `RAISE(ABORT, 'audit is append
 |---|---|---|
 | op_id | TEXT PK | Client-generated UUIDv7 |
 | type | TEXT | Command type |
+| actor_user_id | TEXT NULL FK app_user | Who sent it (the signed-in user); null for commands sent without a session (sign-in, setup) and for rows stored before migration 0002. `op.status` answers only this user |
 | request_hash | TEXT | SHA-256 of the canonical payload; a different hash for the same op_id → `OP_ID_CONFLICT` |
 | status | TEXT | `ok` \| `rejected` |
 | result_json | TEXT | The result returned on replay, minus secrets (contracts § Idempotency result redaction) |

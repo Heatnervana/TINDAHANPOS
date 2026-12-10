@@ -10,11 +10,14 @@ export interface Heartbeat {
   stop(): void;
 }
 
-// The domain package has no DOM or Node types; both runtimes provide these timers.
+// The domain package has no DOM or Node types; both runtimes provide these timers. Time is measured
+// with performance.now(), which a wall-clock change (time sync, daylight saving) does not move.
 const timers = globalThis as unknown as {
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(id: unknown): void;
+  performance: { now(): number };
 };
+const now = () => timers.performance.now();
 
 export function createHeartbeat(options: { intervalMs: number; send: () => void }): Heartbeat {
   let lastSent = Number.NEGATIVE_INFINITY;
@@ -24,14 +27,14 @@ export function createHeartbeat(options: { intervalMs: number; send: () => void 
   const fire = () => {
     pending = null;
     if (stopped) return;
-    lastSent = Date.now();
+    lastSent = now();
     options.send();
   };
 
   return {
     activity() {
       if (stopped || pending) return;
-      const wait = lastSent + options.intervalMs - Date.now();
+      const wait = lastSent + options.intervalMs - now();
       if (wait <= 0) fire();
       else pending = timers.setTimeout(fire, wait);
     },

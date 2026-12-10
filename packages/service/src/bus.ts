@@ -97,6 +97,7 @@ export interface Bus {
 
 interface StoredRow {
   type: string;
+  actor_user_id: string | null;
   request_hash: string;
   status: 'ok' | 'rejected';
   result_json: string;
@@ -122,7 +123,7 @@ function rowToResponse(opId: string, row: StoredRow): ResponseEnvelope {
 const opStatus = defineCommand({
   type: 'op.status',
   kind: 'R',
-  access: 'public',
+  access: 'session',
   payload: z.strictObject({ opId: z.string() }),
   execute: () => undefined as unknown, // handled inside the bus
 });
@@ -138,10 +139,10 @@ export function createBus(options: BusOptions): Bus {
   const kinds = new Map([...handlers].map(([t, h]) => [t, h.kind] as const));
 
   const findOp = db.prepare(
-    'SELECT type, request_hash, status, result_json FROM operation_result WHERE op_id = ?',
+    'SELECT type, actor_user_id, request_hash, status, result_json FROM operation_result WHERE op_id = ?',
   );
   const insertOp = db.prepare(
-    'INSERT INTO operation_result (op_id, type, request_hash, status, result_json, committed_at_utc) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO operation_result (op_id, type, actor_user_id, request_hash, status, result_json, committed_at_utc) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
 
   const rejected = (opId: string | undefined, error: CommandError): ResponseEnvelope => ({
@@ -171,11 +172,13 @@ export function createBus(options: BusOptions): Bus {
 
   function runRead(handler: CommandHandler, payload: unknown, ctx: CallContext): ResponseEnvelope {
     if (handler === opStatus) {
+      // Only the user who sent the command learns its outcome (a locked session may ask).
       const opId = (payload as { opId: string }).opId;
       const row = findOp.get(opId) as StoredRow | undefined;
+      const mine = row && row.actor_user_id !== null && row.actor_user_id === ctx.session?.userId;
       return {
         status: 'ok',
-        result: row ? { known: true, response: rowToResponse(opId, row) } : { known: false },
+        result: mine ? { known: true, response: rowToResponse(opId, row) } : { known: false },
       };
     }
     const after: Array<() => void> = [];
@@ -226,7 +229,15 @@ export function createBus(options: BusOptions): Bus {
     options.disk?.assertWritable();
 
     const store = (status: 'ok' | 'rejected', value: unknown) =>
-      insertOp.run(opId, handler.type, hash, status, JSON.stringify(value ?? {}), nowUtc());
+      insertOp.run(
+        opId,
+        handler.type,
+        ctx.actor?.userId ?? null,
+        hash,
+        status,
+        JSON.stringify(value ?? {}),
+        nowUtc(),
+      );
 
     const after: Array<() => void> = [];
     const response = withImmediate(db, () => {
@@ -287,6 +298,28 @@ export function createBus(options: BusOptions): Bus {
     return response;
   }
 
+  /**
+   * The stored answer for a request identical to one already committed (same opId, type and
+   * payload), or null. It is returned before the session check: a write that committed just before
+   * the service restarted, or the screen locked, still gets its result (constitution: a retry with
+   * the same opId returns the stored result). Anything else meets the session check first.
+   */
+  function storedReplay(
+    handler: CommandHandler,
+    opId: string,
+    payload: unknown,
+  ): ResponseEnvelope | null {
+    const row = findOp.get(opId) as StoredRow | undefined;
+    if (row?.type !== handler.type) return null;
+    try {
+      return row.request_hash === requestHash(handler.type, payload)
+        ? rowToResponse(opId, row)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
   return {
     kinds: () => kinds,
     dispatch(raw, ctx) {
@@ -300,6 +333,10 @@ export function createBus(options: BusOptions): Bus {
           message: request.type,
           retryable: false,
         });
+      if (kind === 'W' && request.opId) {
+        const stored = storedReplay(handler, request.opId, request.payload);
+        if (stored) return stored;
+      }
       const access = handler.access ?? 'signedIn';
       if ((access === 'signedIn' && !ctx.actor) || (access === 'session' && !ctx.session)) {
         return rejected(

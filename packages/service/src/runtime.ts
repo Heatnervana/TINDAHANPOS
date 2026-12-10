@@ -47,6 +47,8 @@ export interface StoreRuntime {
   meta(): StoreMeta;
   /** Sessions a previous run left open; the host tells windows that connect (AC-207). */
   readonly sessionsEndedAtStart: number;
+  /** The window's port closed: its sessions end (they cannot be used again). */
+  windowClosed(webContentsId: number): void;
   /** Graceful stop: ends the sessions. The caller closes the database. */
   close(): void;
 }
@@ -64,7 +66,9 @@ const requestType = (raw: unknown): string | undefined => {
 export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
   const { db, kind, deps } = options;
   const audit = new AuditWriter(db, deps.clock);
-  const sessions = new Sessions(db, deps.clock, audit, options.onEvent ?? (() => {}));
+  const sessions = new Sessions(db, deps.clock, audit, options.onEvent ?? (() => {}), (what, e) =>
+    options.onInternalError?.(what, undefined, e),
+  );
 
   const meta = (): StoreMeta => {
     const row = db.prepare('SELECT store_id, business_name FROM store_meta').get() as {
@@ -93,7 +97,12 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
   if (kind === 'real') {
     handlers.push(
       setupWhenReady as unknown as CommandHandler,
-      ...(trainingCommands({ ...deps, ...options.training }) as CommandHandler[]),
+      ...(trainingCommands({
+        ...deps,
+        ...options.training,
+        // Opening training from Settings ends this window's real-store session (a switch).
+        endSession: (args) => sessions.endWindow(args, 'switch'),
+      }) as CommandHandler[]),
     );
   }
 
@@ -119,6 +128,7 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     tick: () => sessions.tick(),
     meta,
     sessionsEndedAtStart: sessions.endedAtStart,
+    windowClosed: (webContentsId) => sessions.windowClosed(webContentsId),
     close: () => sessions.closeAll(),
   };
 }

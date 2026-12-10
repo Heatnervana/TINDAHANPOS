@@ -48,17 +48,20 @@ export class Sessions {
   private readonly clock: Clock;
   private readonly audit: AuditWriter;
   private readonly onEvent: (webContentsId: number, event: ServiceEvent) => void;
+  private readonly onError: (what: string, error: unknown) => void;
 
   constructor(
     db: Db,
     clock: Clock,
     audit: AuditWriter,
     onEvent: (webContentsId: number, event: ServiceEvent) => void,
+    onError: (what: string, error: unknown) => void = () => {},
   ) {
     this.db = db;
     this.clock = clock;
     this.audit = audit;
     this.onEvent = onEvent;
+    this.onError = onError;
     this.endedAtStart = withImmediate(db, () => {
       const open = db.prepare('SELECT session_id FROM session WHERE ended_utc IS NULL').all();
       if (open.length === 0) return 0;
@@ -141,19 +144,36 @@ export class Sessions {
     for (const s of this.live.values()) this.lockIfIdle(s);
   }
 
+  /**
+   * The lock itself is in memory and always happens. Its audit entry is best effort: when it cannot
+   * be written (disk full) the failure is reported, and requests keep getting answers.
+   */
   private lockIfIdle(s: Live): void {
     if (s.locked) return;
-    if (this.clock.monotonicMs() - s.lastActivityMono < this.idleMinutes() * 60_000) return;
-    withImmediate(this.db, () =>
-      this.audit.append({
-        event: 'session.locked',
-        result: 'ok',
-        actorUserId: s.userId,
-        detail: { cause: 'idle' },
-      }),
-    );
+    try {
+      if (this.clock.monotonicMs() - s.lastActivityMono < this.idleMinutes() * 60_000) return;
+    } catch (e) {
+      this.onError('session.idleCheck', e);
+      return;
+    }
     s.locked = true;
-    this.onEvent(s.webContentsId, { type: 'session.locked', data: { cause: 'idle' } });
+    try {
+      withImmediate(this.db, () =>
+        this.audit.append({
+          event: 'session.locked',
+          result: 'ok',
+          actorUserId: s.userId,
+          detail: { cause: 'idle' },
+        }),
+      );
+    } catch (e) {
+      this.onError('session.locked', e);
+    }
+    try {
+      this.onEvent(s.webContentsId, { type: 'session.locked', data: { cause: 'idle' } });
+    } catch (e) {
+      this.onError('session.locked', e);
+    }
   }
 
   // ---- inside a command's transaction: rows now, memory once it commits ----
@@ -244,6 +264,38 @@ export class Sessions {
       if (oldest !== undefined) this.ended.delete(oldest);
     }
     this.ended.set(token, reason);
+  }
+
+  /**
+   * The window closed (or reloaded and lost its token): its sessions end now, as a sign-out, so the
+   * idle timer does not lock them later and their rows do not stay open.
+   */
+  windowClosed(webContentsId: number): void {
+    const mine = [...this.live.values()].filter((s) => s.webContentsId === webContentsId);
+    if (mine.length === 0) return;
+    for (const s of mine) {
+      this.live.delete(s.token);
+      this.remember(s.token, 'signout');
+    }
+    try {
+      withImmediate(this.db, () => {
+        const end = this.db.prepare(
+          "UPDATE session SET ended_utc = ?, end_reason = 'signout' WHERE session_id = ? AND ended_utc IS NULL",
+        );
+        for (const s of mine) {
+          end.run(this.nowIso(), s.sessionId);
+          this.audit.append({
+            event: 'session.ended',
+            result: 'ok',
+            actorUserId: s.userId,
+            detail: { reason: 'signout', cause: 'windowClosed' },
+          });
+        }
+      });
+    } catch (e) {
+      // The rows stay open and end as `restart` at the next start.
+      this.onError('session.windowClosed', e);
+    }
   }
 
   setLocked(args: HandlerArgs<unknown>, token: string, locked: boolean): void {

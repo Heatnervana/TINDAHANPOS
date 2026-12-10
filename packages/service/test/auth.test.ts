@@ -35,6 +35,14 @@ function allText(fx: Fixture): string {
     .join('\n');
 }
 
+/**
+ * True when `secret` is stored as a value of its own. A plain substring check is flaky: four digits
+ * turn up by chance inside random hashes, salts and ids (a review-fix run hit '2468' in one).
+ */
+function holds(text: string, secret: string): boolean {
+  return new RegExp(`(?<![\\w+/=$-])${secret}(?![\\w+/=$-])`).test(text);
+}
+
 describe('sign-in (AC-204, R-5, R-6)', () => {
   it('signs in with the right secret and returns a session, the user and the permissions', () => {
     const fx = realStore();
@@ -102,7 +110,7 @@ describe('sign-in (AC-204, R-5, R-6)', () => {
       });
     }
     expect(fx.audit().filter((a) => a.event === 'auth.signin_failed')).toHaveLength(3);
-    expect(allText(fx)).not.toContain('9999');
+    expect(holds(allText(fx), '9999')).toBe(false);
     expect(
       fx.db.prepare('SELECT failed_count FROM app_user WHERE user_id = ?').get(ids.cashier),
     ).toEqual({
@@ -291,7 +299,7 @@ describe('users (AC-201, AC-205, AC-206)', () => {
       .get(userId) as { secret_hash: string };
     expect(hash.startsWith('scrypt$')).toBe(true);
     expect(verifySecret('123456', hash)).toBe(true);
-    expect(allText(fx)).not.toContain('123456');
+    expect(holds(allText(fx), '123456')).toBe(false);
   });
 
   it('refuses a taken username and a role change between PIN and password accounts', () => {
@@ -487,7 +495,7 @@ describe('own secret', () => {
         fx.w('auth.changeOwnSecret', { current: PASSWORDS.manager, next }, manager, 3),
       ).toMatchObject({ error: { code: 'VALIDATION' } });
     }
-    expect(allText(fx)).not.toMatch(/2468|long-password/);
+    expect(holds(allText(fx), '2468') || holds(allText(fx), 'long-password')).toBe(false);
   });
 });
 
