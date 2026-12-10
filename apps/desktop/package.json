@@ -1,0 +1,30 @@
+{
+  "name": "@tindahanpos/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TindahanPOS Windows desktop app (Electron shell). Business logic lives in packages/*.",
+  "type": "module",
+  "main": "out/main/index.js",
+  "author": "TindahanPOS",
+  "scripts": {
+    "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.node.json && node ../../tools/tsc7.ts --noEmit -p tsconfig.web.json",
+    "dev": "node ../../tools/build-info.ts && electron-vite dev",
+    "build": "node ../../tools/build-info.ts && electron-vite build",
+    "start": "electron-vite preview",
+    "dist": "npm run build && electron-builder --config electron-builder.yml --win --x64"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.2"
+  }
+}

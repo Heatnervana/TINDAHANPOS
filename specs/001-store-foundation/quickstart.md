@@ -9,11 +9,11 @@ A validation and run guide that proves S1 end to end. **None of it can run yet**
 ## 1. Automated suites (ENV-C)
 | Step | Command (planned) | Expected |
 |---|---|---|
-| Unit + domain | `npm test -w packages/domain` | All green |
-| Service (real SQLite) | `npm test -w packages/service` | Every permission-matrix cell, including the ✗ cells (SC-004); idempotent replay; `OP_ID_CONFLICT`; last-owner guard; override single-use and expiry |
-| Persistence | `npm test -w packages/store-sqlite` | Migrations N→N+1 on the synthetic fixture; append-only triggers; chain verify detects an edit; backup verify |
+| Unit + domain | `npx vitest run --project domain` | All green |
+| Service (real SQLite) | `npx vitest run --project service` | Every permission-matrix cell, including the ✗ cells (SC-004); idempotent replay; `OP_ID_CONFLICT`; last-owner guard; override single-use and expiry |
+| Persistence | `npx vitest run --project store-sqlite` | Migrations N→N+1 on the synthetic fixture; append-only triggers; chain verify detects an edit; backup verify |
 | Fault injection | `npm run fault -- --scenario setup,user-create,migrate,backup --cycles 20` | SC-003: 0 corrupt stores, 0 partial owners, 0 partial backups |
-| E2E (packaged) | `npm run build:win && npm run e2e` | US1–US8 happy paths plus permission-denied, keyboard-only |
+| E2E (built app) | `npm run e2e` (packaged-build security: SPK-15 attack script) | US1–US8 happy paths plus permission-denied, keyboard-only |
 
 ## 2. Manual offline install (ENV-A)
 1. Copy the installer to the VM by shared folder or ISO. **Disable networking.**

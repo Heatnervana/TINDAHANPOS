@@ -1,0 +1,14 @@
+{
+  "name": "@tindahanpos/e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Playwright _electron end-to-end specs, one per user story.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

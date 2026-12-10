@@ -144,6 +144,18 @@ affa0eedca467b58699fafbea28f6f85352aa3e7f23785964bf42f029a291504  ponytail-revie
 
 **Resume instruction for discovery:** open a **new** Claude Code session in this folder and type `/`. Confirm that `speckit-*`, `tdd-workflow`, `verification-loop`, `ecc-security-review`, `strategic-compact`, `ponytail-review`, `hallmark` and `impeccable` are listed, and that the `impeccable-*` agents appear in `/agents`. Confirm that `/security-review` still shows the built-in description. Then run `/context` and record the skill-metadata token figure in §10.
 
+## 9a. Product workspace toolchain (2026-12-10, pinned exact in package-lock.json)
+| Tool | Version | Note |
+|---|---|---|
+| TypeScript | 6.0.3 as `typescript` (lint tooling API) + 7.0.2 as `typescript7` (type checks via `tools/tsc7.ts`) | typescript-eslint 8.75 needs `<6.1` |
+| ESLint / typescript-eslint / react-hooks / globals | 10.16.0 / 8.75.0 / 7.1.1 / 17.15.0 | local rule `tindahanpos/no-money-division` in `tools/eslint-rules/` |
+| Prettier | 3.10.2 | source only; Markdown and vendored folders ignored |
+| Vitest | 5.1.2 | projects: contracts, domain, service, store-sqlite, tools |
+| Playwright | 1.65.2 | `_electron`, unpackaged build |
+| Electron / electron-vite / Vite / React / Tailwind | 45.7.0 / 6.0.0 / 8.4.2 / 19.3.1 / 4.3.5 | |
+| electron-builder / @electron/fuses | 26.18.0 / 2.1.3 | fuses via `electronFuses` in `apps/desktop/electron-builder.yml` |
+| better-sqlite3 / zod | 13.2.0 / 4.6.7 | better-sqlite3 install script intentionally not approved (npm allow-scripts) |
+
 ## 10. Context audit
 
 | Layer | What loads | Measurement |

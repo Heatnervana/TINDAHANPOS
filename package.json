@@ -1,0 +1,43 @@
+{
+  "name": "tindahanpos",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TindahanPOS: offline Windows point of sale for Philippine sari-sari stores and small retailers",
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "npm@11.16.0",
+  "engines": {
+    "node": ">=24.18 <25",
+    "npm": ">=11.16"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tests/e2e"
+  ],
+  "scripts": {
+    "build-info": "node tools/build-info.ts",
+    "typecheck": "npm run typecheck --workspaces --if-present && node tools/tsc7.ts --noEmit -p tools/tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "build": "npm run build -w @tindahanpos/desktop",
+    "dist": "npm run dist -w @tindahanpos/desktop",
+    "e2e": "npm run build && npm run test -w @tindahanpos/e2e",
+    "fixtures": "node tools/fixtures/generate.ts",
+    "verify": "npm run typecheck && npm run lint && npm run format:check && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "typescript7": "npm:typescript@7.0.2",
+    "vitest": "5.1.2"
+  }
+}

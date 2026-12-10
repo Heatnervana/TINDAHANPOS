@@ -1,0 +1,13 @@
+{
+  "name": "@tindahanpos/service",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Core service host: command bus, sessions, overrides, idempotency, jobs. Plain Node, no Electron.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"
+  }
+}

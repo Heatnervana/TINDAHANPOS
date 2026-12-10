@@ -1,0 +1,31 @@
+import { defineConfig } from 'vitest/config';
+
+// One project per package (T008). Persistence and service tests use real SQLite files, not mocks.
+const pkg = (name: string) => ({
+  test: {
+    name,
+    root: `packages/${name}`,
+    include: ['test/**/*.test.ts'],
+    environment: 'node' as const,
+  },
+});
+
+export default defineConfig({
+  test: {
+    passWithNoTests: true,
+    projects: [
+      pkg('contracts'),
+      pkg('domain'),
+      pkg('service'),
+      pkg('store-sqlite'),
+      {
+        test: {
+          name: 'tools',
+          root: 'tools',
+          include: ['**/test/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+    ],
+  },
+});

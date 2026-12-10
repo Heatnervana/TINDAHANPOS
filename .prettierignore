@@ -1,0 +1,15 @@
+# Only source code is formatted. Planning documents, vendored skills and spikes are left as written.
+*.md
+.claude/
+.specify/
+.impeccable/
+docs/
+specs/
+spikes/
+node_modules/
+out/
+dist/
+release/
+package-lock.json
+apps/desktop/build-info.json
+tools/fixtures/out/

@@ -51,6 +51,7 @@ Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-reco
 | PowerShell 7 | Recommended (Spec Kit ≥ 1.6 will require it) | `winget install Microsoft.PowerShell` (owner action) |
 | Fiscal validation | Research only (FIS-01…30 candidates; 14 open items marked for qualified review) | Qualified review of `docs/research/ph-fiscal-research.md` § open items |
 | Spikes SPK-01, 05, 15 (gate G-A) | **Passed on the dev PC 2026-12-10** with 5 design amendments (ADR-0001 § Amendments; evidence in `specs/001-store-foundation/evidence/`) | Per-machine install done and passed (2026-12-10). Repeat on clean Win 10/11 VMs; then T004 accepts the ADR-0001 core stack. The spike is still installed: remove it with Apps & features → "TindahanPOS Spike" |
+| Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Phase 2: tests first (T011–T014), then T015–T025 |
 | Other spikes | Planned, not run | SPK-03 (T076) next; printing spikes before S2 |
 | Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |
 | Impeccable engine binary | Git-ignored (25 MB) | After a fresh clone, restore it per tooling §7 |

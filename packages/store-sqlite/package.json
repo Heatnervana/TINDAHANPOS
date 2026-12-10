@@ -1,0 +1,19 @@
+{
+  "name": "@tindahanpos/store-sqlite",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SQLite persistence: connection pragmas, migrations, repositories, audit chain, backup. No Electron.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0"
+  }
+}

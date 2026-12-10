@@ -1,0 +1,43 @@
+# TindahanPOS installer (task T009; ADR-0001, ADR-0003). Values proven by spikes SPK-01/15.
+appId: ph.tindahanpos.app
+productName: TindahanPOS
+copyright: Copyright © 2026 TindahanPOS
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+asar: true
+# Native modules must sit outside the asar. When better-sqlite3 is wired in (Phase 2), add it to this
+# package's dependencies and generate the sha256 manifest of unpacked .node files (ADR-0001 amendment 4).
+asarUnpack:
+  - '**/*.node'
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # Production signing (OV certificate, cloud HSM) is decided under UD-09 and added in S5.
+nsis:
+  oneClick: false
+  perMachine: true
+  allowElevation: true
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: TindahanPOS
+  include: build/installer.nsh
+  artifactName: TindahanPOS-Setup-${version}.${ext}
+  deleteAppDataOnUninstall: false

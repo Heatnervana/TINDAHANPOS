@@ -1,0 +1,13 @@
+{
+  "name": "@tindahanpos/domain",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pure business rules: permission matrix, policies, money and quantity (ADR-0002). No I/O, no Electron.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"
+  }
+}

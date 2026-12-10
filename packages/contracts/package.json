@@ -1,0 +1,16 @@
+{
+  "name": "@tindahanpos/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Command envelope, zod schemas, error codes and events (contracts/commands.md). No Electron.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

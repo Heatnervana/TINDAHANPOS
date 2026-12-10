@@ -36,3 +36,9 @@ tools/fixtures/out/
 # --- Hallmark run state ---
 .hallmark/salt
 .hallmark/preflight.json
+
+# --- Workspace build outputs ---
+apps/desktop/build-info.json
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+coverage/

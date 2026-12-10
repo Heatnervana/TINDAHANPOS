@@ -1,6 +1,6 @@
 # TindahanPOS: project instructions
 
-Offline Windows desktop point of sale for Philippine sari-sari stores, mini groceries and small retailers. Release 1 is one PC with a local SQLite database per merchant. A future LAN mode has one store host and several tills. **Status: planning. No application code exists yet. Do not start implementation without an approved Spec Kit plan and tasks.**
+Offline Windows desktop point of sale for Philippine sari-sari stores, mini groceries and small retailers. Release 1 is one PC with a local SQLite database per merchant. A future LAN mode has one store host and several tills. **Status: S1 in progress. Phase 1 (workspace setup) done; Phase 2 next. Work only from the active Spec Kit `tasks.md`.**
 
 ## Product invariants (never weaken; see constitution)
 - Money is integer centavos (PHP); quantity is integer milli-units. No floating-point money. One domain module owns rounding (ADR-0002).
@@ -31,7 +31,8 @@ Third-party skills are supporting procedures. If one conflicts with the above, s
 | `docs/handoff.md` | **Start here in a new session**: current task, blockers, next action |
 | `PRODUCT.md` | Short product context for design tools (links back to specs) |
 | `specs/` | Spec Kit features. The only task list is the active feature's `tasks.md` |
-| `apps/`, `packages/`, `tests/`, `tools/` | Planned code layout (architecture §3). Not created yet |
+| `apps/`, `packages/`, `tests/`, `tools/` | npm workspaces (architecture §3): desktop shell, contracts, domain, service, store-sqlite, e2e, dev tools |
+| `spikes/` | Throwaway spike code; never merged into apps/packages |
 
 ## Tool ownership (details: docs/tooling.md)
 | Need | Use | Do not |
@@ -59,7 +60,7 @@ The ECC security skill is installed as `ecc-security-review`, renamed so it does
 
 ## Commands
 Planning: `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-checklist`, `/speckit-tasks`, `/speckit-analyze`, then `/speckit-implement` (only after plan review).
-Development commands are defined when the workspace is scaffolded (S1 tasks T005–T006); see `specs/001-store-foundation/quickstart.md`.
+Development (repo root): `npm run verify` (typecheck + lint + format + unit tests), `npm test`, `npm run e2e`, `npm run build`, `npm run dist`, `npm run fixtures`. TypeScript: `typescript` is 6.x for lint tooling; type checks run TS 7 via `tools/tsc7.ts`. Details: `specs/001-store-foundation/evidence/setup.md`.
 
 ## Environment
 Windows; Git Bash and PowerShell 5.1 (Spec Kit uses the `ps` scripts; PowerShell 7 is recommended before Spec Kit ≥ 1.6). Node 24, npm 11. Business timezone Asia/Manila.

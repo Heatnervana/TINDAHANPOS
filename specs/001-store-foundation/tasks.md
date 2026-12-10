@@ -40,12 +40,12 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T005 Create the npm-workspaces root, a build-identifier scheme (version + git SHA + build number, FR-052), `package.json`, `tsconfig.base.json`, `.gitignore`, `.editorconfig`, `.gitattributes` (eol rules), and the workspace folders per plan.md
-- [ ] T006 Scaffold `apps/desktop` with electron-vite 6 (React + TS) and pin exact versions from ADR-0001 in the lockfile. The coordinator owns the lockfile
-- [ ] T007 [P] Configure ESLint, including a rule forbidding `electron` imports in `packages/**` and a rule forbidding `/` on identifiers typed as money outside `packages/domain` (prepares ADR-0002). Configure Prettier
-- [ ] T008 [P] Configure Vitest workspaces for `packages/*` and Playwright `_electron` in `tests/e2e`
-- [ ] T009 [P] Create `apps/desktop/electron-builder.yml`: nsis, per-machine, `oneClick:false`, `asarUnpack: ["**/*.node"]`, `npmRebuild:false`; and `apps/desktop/build/installer.nsh` creating `%PROGRAMDATA%\TindahanPOS` with Users-Modify ACL and keeping data on uninstall (FR-002, FR-003)
-- [ ] T010 [P] Create `tools/fixtures/generate.ts`, a synthetic dataset generator (users, 250k audit entries) for SC-002 and SC-005
+- [x] T005 Create the npm-workspaces root, a build-identifier scheme (version + git SHA + build number, FR-052), `package.json`, `tsconfig.base.json`, `.gitignore`, `.editorconfig`, `.gitattributes` (eol rules), and the workspace folders per plan.md — ✅ [evidence](evidence/setup.md)
+- [x] T006 Scaffold `apps/desktop` with electron-vite 6 (React + TS) and pin exact versions from ADR-0001 in the lockfile. The coordinator owns the lockfile — ✅ [evidence](evidence/setup.md)
+- [x] T007 [P] Configure ESLint, including a rule forbidding `electron` imports in `packages/**` and a rule forbidding `/` on identifiers typed as money outside `packages/domain` (prepares ADR-0002). Configure Prettier — ✅ [evidence](evidence/setup.md)
+- [x] T008 [P] Configure Vitest workspaces for `packages/*` and Playwright `_electron` in `tests/e2e` — ✅ [evidence](evidence/setup.md)
+- [ ] T009 [P] Create `apps/desktop/electron-builder.yml`: nsis, per-machine, `oneClick:false`, `asarUnpack: ["**/*.node"]`, `npmRebuild:false`; and `apps/desktop/build/installer.nsh` creating `%PROGRAMDATA%\TindahanPOS` with Users-Modify ACL and keeping data on uninstall (FR-002, FR-003) — *Built and fuses verified ([evidence](evidence/setup.md)); open: confirm the data-folder ACL and keep-on-uninstall with an elevated install*
+- [x] T010 [P] Create `tools/fixtures/generate.ts`, a synthetic dataset generator (users, 250k audit entries) for SC-002 and SC-005 — ✅ [evidence](evidence/setup.md)
 
 ---
 
