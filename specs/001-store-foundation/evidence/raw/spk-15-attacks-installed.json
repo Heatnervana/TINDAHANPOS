@@ -1,0 +1,69 @@
+{
+  "appDir": "C:\\Program Files\\TindahanPOS Spike",
+  "startedAt": "2026-12-10T04:30:13.047Z",
+  "tests": {
+    "packagedBaseline": {
+      "code": 0,
+      "signal": null,
+      "ms": 56204,
+      "output": "\r\n",
+      "resultFile": "C:\\Users\\Stat\\AppData\\Local\\Temp\\claude\\s\\491319773389\\scratchpad\\spk15-installed\\packaged-run.json",
+      "wroteResults": true
+    },
+    "runAsNode": {
+      "code": 0,
+      "signal": null,
+      "ms": 6231,
+      "output": "\r\n",
+      "markerCreated": false,
+      "pass": true
+    },
+    "nodeOptions": {
+      "code": 0,
+      "signal": null,
+      "ms": 6232,
+      "output": "\r\n",
+      "markerCreated": false,
+      "pass": true
+    },
+    "inspect": {
+      "code": 0,
+      "signal": null,
+      "ms": 6231,
+      "output": "\r\n",
+      "debuggerPortOpened": false,
+      "pass": true
+    },
+    "remoteDebugging": {
+      "code": 3,
+      "signal": null,
+      "ms": 183,
+      "output": "\r\n",
+      "portOpenedBriefly": false,
+      "appRefused": true,
+      "pass": true,
+      "note": "Chromium opens the port before app code runs; the app refuses and exits. Residual window = ms until exit."
+    },
+    "tamperedAsar": {
+      "code": 1,
+      "signal": null,
+      "ms": 696,
+      "output": "\r\nASAR Integrity Violation: got a hash mismatch (f6ef13109e0ff2ca5b4694271948f23c662e68e71c78e10927db5f0d4b56bc27 vs 6c5dcc6d613cf67ef324c46e67f82f685e1558e02db6a660d8ae971bac7e2575)\n",
+      "byteChangedAt": 419886,
+      "wroteResults": false,
+      "pass": true
+    },
+    "tamperedNative": {
+      "code": 4,
+      "signal": null,
+      "ms": 985,
+      "output": "\r\n",
+      "appErrors": [
+        "native module hash mismatch: node_modules/better-sqlite3/prebuilds/win32-x64.node"
+      ],
+      "mainDbOpened": false,
+      "pass": true
+    }
+  },
+  "finishedAt": "2026-12-10T04:31:36.623Z"
+}

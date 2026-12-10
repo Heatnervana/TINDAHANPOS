@@ -1,0 +1,250 @@
+{
+  "spike": "stack-core",
+  "startedAt": "2026-12-10T04:30:13.541Z",
+  "packaged": true,
+  "execPath": "C:\\Program Files\\TindahanPOS Spike\\TindahanPOS Spike.exe",
+  "versions": {
+    "electron": "45.7.0",
+    "node": "24.23.0",
+    "chrome": "156.0.8078.129",
+    "napi": "10"
+  },
+  "argv": [
+    "--spike-run",
+    "--spike-out=C:\\Users\\Stat\\AppData\\Local\\Temp\\claude\\s\\491319773389\\scratchpad\\spk15-installed\\packaged-run.json"
+  ],
+  "checks": {
+    "nativeHashes": [
+      {
+        "rel": "node_modules/better-sqlite3/prebuilds/win32-x64.node",
+        "ok": true
+      }
+    ],
+    "mainDb": {
+      "ok": true,
+      "sqlite": "3.54.1",
+      "journal": "wal",
+      "synchronous": 2,
+      "rows": 1,
+      "nativeFilesLoaded": [
+        "\\\\?\\C:\\Program Files\\TindahanPOS Spike\\resources\\app.asar.unpacked\\node_modules\\better-sqlite3\\prebuilds\\win32-x64.node"
+      ]
+    },
+    "rendererConsole": [
+      "info: [spike] boot (app://bundle/renderer.js:5)",
+      "info: [spike] run=true (app://bundle/renderer.js:5)",
+      "info: [preload] port 1 (C:\\Program Files\\TindahanPOS Spike\\resources\\app.asar\\src\\preload.js:5)",
+      "info: [spike] native… (app://bundle/renderer.js:5)",
+      "info: [spike] seed… (app://bundle/renderer.js:5)",
+      "info: [spike] idle scans… (app://bundle/renderer.js:5)",
+      "info: [spike] load (worker report + backup)… (app://bundle/renderer.js:5)",
+      "info: [spike] load (worker report + worker backup)… (app://bundle/renderer.js:5)",
+      "info: [spike] load (inline report + backup, comparison)… (app://bundle/renderer.js:5)",
+      "info: [spike] crash/restart… (app://bundle/renderer.js:5)",
+      "info: [preload] port 1 (C:\\Program Files\\TindahanPOS Spike\\resources\\app.asar\\src\\preload.js:5)",
+      "info: [spike] security probes… (app://bundle/renderer.js:5)",
+      "error: Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-0QSsnReKGYKJBqW0AmlT/nKXq7ehw3m0aSUfhxu8v/Y='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked. (app://bundle/renderer.js:96)",
+      "error: Connecting to 'https://example.com/' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked. (app://bundle/renderer.js:99)",
+      "error: Fetch API cannot load https://example.com/. Refused to connect because it violates the document's Content Security Policy. (app://bundle/renderer.js:99)",
+      "error: Loading the image 'https://example.com/x.png' violates the following Content Security Policy directive: \"img-src 'self'\". The action has been blocked. (app://bundle/index.html:0)",
+      "info: [spike] done (app://bundle/renderer.js:5)"
+    ],
+    "isLoadingWhenPortReady": true,
+    "portsSent": [
+      1,
+      2
+    ],
+    "serviceStarted": true,
+    "serviceExits": 1,
+    "windowOpenBlocked": [
+      "https://example.com/"
+    ],
+    "renderer": {
+      "t0": "2026-12-10T04:30:15.132Z",
+      "serviceNative": {
+        "pid": 17444,
+        "nativeFilesLoaded": [
+          "\\\\?\\C:\\Program Files\\TindahanPOS Spike\\resources\\app.asar.unpacked\\node_modules\\better-sqlite3\\prebuilds\\win32-x64.node"
+        ],
+        "sqlite": "3.54.1",
+        "journal": "wal",
+        "synchronous": 2
+      },
+      "seed": {
+        "seeded": 100000,
+        "total": 100000,
+        "ms": 514
+      },
+      "idleScanLatencyMs": {
+        "n": 50,
+        "p50": 1.3,
+        "p95": 4.4,
+        "max": 5.6
+      },
+      "loadWorker": {
+        "mode": "worker",
+        "backupInWorker": false,
+        "scanLatencyMs": {
+          "n": 75,
+          "p50": 0.5,
+          "p95": 55.6,
+          "max": 264.2
+        },
+        "frames": {
+          "frames": 931,
+          "maxGapMs": 18,
+          "gapsOver50ms": 0
+        },
+        "reports": {
+          "n": 69,
+          "rows": 34000,
+          "msP50": 151,
+          "where": "worker thread"
+        },
+        "backups": {
+          "n": 69,
+          "bytes": 4677632,
+          "msP50": 68,
+          "integrity": [
+            "ok"
+          ]
+        }
+      },
+      "loadAllWorkers": {
+        "mode": "worker",
+        "backupInWorker": true,
+        "scanLatencyMs": {
+          "n": 75,
+          "p50": 0.5,
+          "p95": 1.7,
+          "max": 2.5
+        },
+        "frames": {
+          "frames": 932,
+          "maxGapMs": 17,
+          "gapsOver50ms": 0
+        },
+        "reports": {
+          "n": 65,
+          "rows": 34000,
+          "msP50": 158,
+          "where": "worker thread"
+        },
+        "backups": {
+          "n": 65,
+          "bytes": 4677632,
+          "msP50": 74,
+          "integrity": [
+            "ok"
+          ]
+        }
+      },
+      "loadInline": {
+        "mode": "inline",
+        "backupInWorker": false,
+        "scanLatencyMs": {
+          "n": 50,
+          "p50": 52.9,
+          "p95": 165,
+          "max": 181.5
+        },
+        "frames": {
+          "frames": 610,
+          "maxGapMs": 17,
+          "gapsOver50ms": 0
+        },
+        "reports": {
+          "n": 46,
+          "rows": 34000,
+          "msP50": 138,
+          "where": "service thread"
+        },
+        "backups": {
+          "n": 46,
+          "bytes": 4677632,
+          "msP50": 62,
+          "integrity": [
+            "ok"
+          ]
+        }
+      },
+      "crashRestart": {
+        "killedPid": 17444,
+        "newPid": 17012,
+        "msToDownEvent": 5,
+        "msToReconnected": 261,
+        "uiTextWhileDown": "Reconnecting to the store service…",
+        "inflightScanDuringOutage": "rejected: service down",
+        "first": {
+          "writeId": 1
+        },
+        "before": {
+          "writes": 1,
+          "results": 1
+        },
+        "after": {
+          "writes": 1,
+          "results": 1
+        },
+        "replay": {
+          "writeId": 1,
+          "replayed": true
+        },
+        "afterReplay": {
+          "writes": 1,
+          "results": 1
+        },
+        "committedDataIntact": true,
+        "replayDidNotDuplicate": true
+      },
+      "security": {
+        "normalUseViolations": 0,
+        "probes": {
+          "inlineScriptRan": false,
+          "evalAllowed": false,
+          "remoteFetch": "blocked: TypeError",
+          "remoteImage": "blocked",
+          "windowOpen": "denied",
+          "nodeInRenderer": {
+            "require": "undefined",
+            "process": "undefined",
+            "module": "undefined"
+          },
+          "exposedApi": [
+            "isRun",
+            "killService",
+            "report"
+          ]
+        },
+        "violationsFromProbes": [
+          {
+            "directive": "script-src-elem",
+            "blocked": "inline"
+          },
+          {
+            "directive": "script-src",
+            "blocked": "eval"
+          },
+          {
+            "directive": "connect-src",
+            "blocked": "https://example.com/"
+          },
+          {
+            "directive": "img-src",
+            "blocked": "https://example.com/x.png"
+          }
+        ]
+      }
+    },
+    "navBlocked": [
+      "https://example.com/"
+    ],
+    "urlAfterNavProbe": "app://bundle/index.html",
+    "blockedRequests": [],
+    "mainNativeFilesAtEnd": [
+      "\\\\?\\C:\\Program Files\\TindahanPOS Spike\\resources\\app.asar.unpacked\\node_modules\\better-sqlite3\\prebuilds\\win32-x64.node"
+    ]
+  },
+  "errors": [],
+  "finishedAt": "2026-12-10T04:31:09.082Z"
+}

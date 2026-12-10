@@ -17,7 +17,7 @@ electron-builder `electronFuses`: `runAsNode:false`, `enableNodeOptionsEnvironme
 | Normal use | 0 CSP violations | ✅ 0 |
 | Probes: inline script, `eval`, remote `fetch`, remote image, `window.open`, navigation to https | All blocked | ✅ all blocked or denied; URL unchanged; renderer has no `require`/`process`/`module` |
 
-Raw: [raw/spk-15-attacks.json](raw/spk-15-attacks.json).
+Raw: [raw/spk-15-attacks.json](raw/spk-15-attacks.json) (unpacked build) and [raw/spk-15-attacks-installed.json](raw/spk-15-attacks-installed.json) (installed in Program Files: all 7 PASS). In the installed location a standard user cannot modify `app.asar` or the `.node` at all (see spk-01).
 
 ## Design amendments
 1. **The UI must be served from a custom privileged scheme (`app://bundle/…`), not `file://`.** With `grantFileProtocolExtraPrivileges:false` the packaged app could not load `index.html` from the asar (`ERR_FILE_NOT_FOUND`). The `protocol.handle` handler also sends CSP as a real response header (so `frame-ancestors` applies), sets `nosniff`, and rejects path traversal.

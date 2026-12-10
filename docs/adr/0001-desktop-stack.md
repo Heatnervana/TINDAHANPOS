@@ -1,6 +1,6 @@
 # ADR-0001: Desktop stack
 
-**Status**: Proposed. **Core stack: gate G-A spikes passed on the dev PC (2026-12-10; evidence `specs/001-store-foundation/evidence/spk-01.md`, `spk-05.md`, `spk-15.md`) with the amendments below. Final acceptance needs the same runs on clean Win 10/11 VMs plus a per-machine install.** Acceptance is split by the gates in [specs/001-store-foundation/plan.md § Spike gates](../../specs/001-store-foundation/plan.md#spike-gates): the core stack after gate G-A, and the printing section after gate G-C · 2026-12-10
+**Status**: Proposed. **Core stack: gate G-A spikes passed on the dev PC, including a per-machine Program Files install (2026-12-10; evidence `specs/001-store-foundation/evidence/spk-01.md`, `spk-05.md`, `spk-15.md`) with the amendments below. Final acceptance needs the same runs on clean Win 10/11 VMs.** Acceptance is split by the gates in [specs/001-store-foundation/plan.md § Spike gates](../../specs/001-store-foundation/plan.md#spike-gates): the core stack after gate G-A, and the printing section after gate G-C · 2026-12-10
 **Evidence**: [research/stack-hardware-research.md](../research/stack-hardware-research.md). Versions come from npm on 2026-12-10. That brief marks its unverified claims.
 
 ## Context

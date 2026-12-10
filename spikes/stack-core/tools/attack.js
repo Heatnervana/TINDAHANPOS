@@ -7,7 +7,7 @@ const path = require('path');
 const net = require('net');
 
 const root = path.join(__dirname, '..');
-const appDir = path.join(root, 'release', 'win-unpacked');
+const appDir = process.env.SPIKE_APP_DIR || path.join(root, 'release', 'win-unpacked');
 const exeName = 'TindahanPOS Spike.exe';
 const [outJson, scratch] = process.argv.slice(2);
 fs.mkdirSync(scratch, { recursive: true });

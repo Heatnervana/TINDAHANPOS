@@ -1,6 +1,6 @@
 # SPK-01: packaged better-sqlite3 (task T001)
 
-**Status**: PASS on the dev PC (2026-12-10). **Still open**: the same run on clean ENV-A (Win 11) and ENV-A10 (Win 10) VMs, and an actual per-machine NSIS install into Program Files (needs an admin/UAC prompt).
+**Status**: PASS on the dev PC (2026-12-10), including a real per-machine install into Program Files. **Still open**: the same run on clean ENV-A (Win 11) and ENV-A10 (Win 10) VMs.
 
 ## Setup
 | Item | Value |
@@ -19,10 +19,11 @@
 | utilityProcess opens DB | ✅ same |
 | Which binary loaded (both processes, from `process.report` shared objects) | `…\resources\app.asar.unpacked\node_modules\better-sqlite3\prebuilds\win32-x64.node`. This is the bundled N-API prebuild; it was not rebuilt |
 | NSIS installer builds | ✅ `TindahanPOS Spike Setup 0.0.1.exe`, 122,276,104 bytes (117 MB), sha256 `fe4f0e90…281a7b`, per-machine, unsigned. Unpacked app 361 MB |
-| Per-machine install + run from Program Files | ⏳ not run (needs UAC approval) |
+| Per-machine install + run from Program Files | ✅ Silent install (`/S`, one UAC prompt approved by the owner) to `C:\Program Files\TindahanPOS Spike\`; registered in HKLM Uninstall with `/allusers`. Run as a **non-elevated** user: both processes loaded `C:\Program Files\…\app.asar.unpacked\…\win32-x64.node`; scan p95 1.7 ms; crash restart 261 ms with no data loss; 0 CSP violations; all 7 attack tests PASS |
+| Installed files protected from the till user | ✅ A non-elevated process got `UnauthorizedAccessException` writing `app.asar` or the `.node` file, or creating a new file. ACL: Users = read/execute only (inherited Program Files ACL) |
 | Clean VM, no dev tools | ⏳ not run |
 
-Raw: [raw/spk-packaged-run.json](raw/spk-packaged-run.json) (packaged app, full checks) and [raw/spk-15-attacks.json](raw/spk-15-attacks.json) (`packagedBaseline`).
+Raw: [raw/spk-packaged-run.json](raw/spk-packaged-run.json) (packaged app, full checks), [raw/spk-installed-run.json](raw/spk-installed-run.json) (installed copy) and [raw/spk-15-attacks-installed.json](raw/spk-15-attacks-installed.json) (attacks against the installed exe; tamper tests ran on copies, since the installed files cannot be modified without admin).
 
 ## Findings for the real build
 1. Keep better-sqlite3 **out** of npm's `allowScripts`. The blocked install script is what guarantees that no stray compiled binary shadows the prebuild (research R-1).
