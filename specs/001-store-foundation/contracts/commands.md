@@ -31,7 +31,7 @@ The envelope and status semantics are in [architecture §4](../../../docs/archit
 | `auth.reissueRecoveryCode` | W | owner + password re-auth | `{ password }` | `{ recoveryCode }` (shown once; never stored in `operation_result`) | `BAD_CREDENTIALS` | AC-504 |
 | `session.touch` | R* | any session | – | `{}` | – (not audited; throttled to at most 1 per 15 s; resets the idle timer, research R-6) | AC-203 |
 | `override.cancel` | W | any session | `{ operation, target }` | `{}` | – (audits `override.cancelled`) | AC-302 |
-| `op.status` | R | session of the original actor | `{ opId }` | `{ known: false }` or the stored response | – | arch §6 |
+| `op.status` | R | session of the original actor | `{ opId }` | `{ known: false }` or `{ known: true, response }` (the stored response envelope) | – | arch §6 |
 
 **No command exists** to update or delete audit entries (AC-402), or to delete a real store (AC-608 moved to S5).
 
@@ -41,7 +41,24 @@ The envelope and status semantics are in [architecture §4](../../../docs/archit
 - `auth.signIn` and `auth.unlock`: a replay returns `{ replayed: true }` with **no token**. The client must sign in again with a fresh `opId`.
 - All other commands store their full (non-secret) result.
 - `R*` = no `opId`, no `operation_result` row.
-The preload allow-list is exactly the set of `type` values above. Any other type is refused in the main process before it reaches the service.
+The preload allow-list is exactly the set of `type` values above. Any other type is refused by the preload, and again by the service. Main brokers the MessagePort and never sees commands (research R-1).
+
+## Envelope and service codes
+These can come back from any command, in addition to the rejection codes above:
+
+| Code | Status | Meaning |
+|---|---|---|
+| `VALIDATION` | rejected | Malformed envelope (missing `opId` on a write, `opId` on a query, wrong `v`, extra fields) or payload |
+| `UNKNOWN_COMMAND` | rejected | `type` is not in the allow-list |
+| `OP_ID_CONFLICT` | rejected | The `opId` was already used for a different request (architecture §4) |
+| `PAYLOAD_TOO_LARGE` | rejected | The serialized request is over 64 KiB |
+| `NOT_ALLOWED_IN_MODE` | rejected | The command is not available in the current mode (for example, no store yet) |
+| `DISK_CRITICAL` | rejected, retryable | Writes are refused before BEGIN; nothing is stored, so the same `opId` can succeed later |
+| `STALE_VERSION` | rejected | Reserved (architecture §4); used from S2 |
+| `SERVICE_UNAVAILABLE` | error, retryable | The service is restarting or did not answer; retry with the same `opId` or ask `op.status` |
+| `INTERNAL` | error, retryable | Unexpected failure; nothing was committed |
+
+Codes for sessions (not signed in, locked) are added with the US2 tests that need them.
 
 ## Events (service → renderer)
 `session.locked` (idle), `session.ended{reason}`, `disk.state{ok|warning|critical}`, `audit.integrityFailure`, `job.progress{kind,pct}`.

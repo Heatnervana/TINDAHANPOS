@@ -1,9 +1,18 @@
-// TindahanPOS main process (scaffold, task T006).
-// Phase 2 (T022) adds the single-instance lock, IPC router, permission handlers and the service host.
-// Amendments from the gate G-A spikes (ADR-0001) that the bare shell already needs are applied here.
+// TindahanPOS main process (tasks T006, T022). Main owns windows, the single-instance lock and the
+// service lifecycle; it never handles business data. Amendments from the gate G-A spikes (ADR-0001)
+// are applied here. Fuses are set at packaging time by electron-builder (electron-builder.yml).
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, protocol } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  protocol,
+  session,
+  type IpcMainEvent,
+} from 'electron';
+import { ServiceSupervisor } from './service.ts';
 
 const APP_SCHEME = 'app';
 const APP_HOST = 'bundle';
@@ -39,6 +48,11 @@ if (
 
 // ADR-0001 amendment 1: the GrantFileProtocolExtraPrivileges fuse is off, so the UI is served
 // from a privileged custom scheme instead of file://. CSP is sent as a response header.
+// research R-8: one instance per Windows user here; the service adds a machine-wide lock for other users.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+}
+
 protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true } },
 ]);
@@ -58,6 +72,43 @@ function serveRenderer(request: Request): Response {
     },
   });
 }
+
+/** Data folder: %PROGRAMDATA%\\TindahanPOS when installed; a per-user dev folder (or an override) unpackaged. */
+function resolveDataDir(): string {
+  const override = process.env['TINDAHANPOS_DATA_DIR'];
+  if (!app.isPackaged && override) return path.resolve(override);
+  if (!app.isPackaged) return path.join(app.getPath('userData'), 'dev-data');
+  return path.join(process.env['PROGRAMDATA'] ?? 'C:\\ProgramData', 'TindahanPOS');
+}
+
+let mainWindow: BrowserWindow | null = null;
+let supervisor: ServiceSupervisor | null = null;
+
+/** Only our own window's top frame, showing our own UI, may ask for a service port. */
+function isTrustedSender(event: IpcMainEvent): boolean {
+  const frame = event.senderFrame;
+  if (
+    !mainWindow ||
+    event.sender !== mainWindow.webContents ||
+    !frame ||
+    frame !== event.sender.mainFrame
+  ) {
+    return false;
+  }
+  if (frame.url.startsWith(`${APP_SCHEME}://${APP_HOST}/`)) return true;
+  const devUrl = process.env['ELECTRON_RENDERER_URL'];
+  return Boolean(devUrl && !app.isPackaged && frame.url.startsWith(devUrl));
+}
+
+ipcMain.on('pos:connect', (event) => {
+  if (isTrustedSender(event)) supervisor?.connect(event.sender);
+});
+
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
 
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event, url) => {
@@ -87,6 +138,10 @@ async function createWindow(): Promise<void> {
       devTools: !app.isPackaged,
     },
   });
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
   win.once('ready-to-show', () => win.show());
 
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
@@ -102,6 +157,36 @@ app.on('window-all-closed', () => app.quit());
 // No top-level await: test harnesses (Playwright _electron) hold the 'ready' event until the main
 // module has finished evaluating, so awaiting it at the top level would deadlock.
 void app.whenReady().then(async () => {
+  // The UI never needs camera, microphone, notifications, USB, HID or any other permission.
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
+    callback(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setDevicePermissionHandler(() => false);
   protocol.handle(APP_SCHEME, serveRenderer);
+
+  supervisor = new ServiceSupervisor(
+    path.join(import.meta.dirname, 'service.js'),
+    {
+      dataDir: resolveDataDir(),
+      appVersion: __TINDAHANPOS_BUILD__.version,
+      buildId: __TINDAHANPOS_BUILD__.buildId,
+    },
+    {
+      onFatal: (reason) => {
+        const holder = reason.holder as { user?: string } | null | undefined;
+        dialog.showErrorBox(
+          'TindahanPOS',
+          reason.code === 'ALREADY_RUNNING'
+            ? `TindahanPOS is already open on this PC${holder?.user ? ` (Windows user ${holder.user})` : ''}. Close it there first.`
+            : 'TindahanPOS could not start its store service. Restart the PC; if this keeps happening, contact support.',
+        );
+        app.exit(4);
+      },
+    },
+  );
+  supervisor.start();
   await createWindow();
 });
+
+app.on('before-quit', () => supervisor?.stop());

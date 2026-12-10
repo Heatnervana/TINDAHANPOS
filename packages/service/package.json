@@ -9,5 +9,11 @@
   },
   "scripts": {
     "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tindahanpos/contracts": "0.1.0",
+    "@tindahanpos/domain": "0.1.0",
+    "@tindahanpos/store-sqlite": "0.1.0",
+    "zod": "4.6.7"
   }
 }

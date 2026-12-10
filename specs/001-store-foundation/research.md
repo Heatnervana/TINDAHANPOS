@@ -37,6 +37,7 @@ Phase 0 output of `/speckit-plan`. The stack evidence is in [docs/research/stack
 ### R-8 Single instance across Windows sessions
 - **Decision**: Electron `requestSingleInstanceLock()` (covers one Windows user session) **plus** a machine-wide exclusive lock file `%PROGRAMDATA%\TindahanPOS\instance.lock`, which covers other Windows users, holding the PID, Windows user and start time. It is opened with an exclusive share mode and released by the OS when the process dies.
 - **Rationale**: AC-605 covers a second *Windows user*, which the Electron lock alone does not.
+- **Implementation note (2026-12-10, Phase 2)**: Node cannot open a file with an exclusive share mode, and an SQLite file lock was not honored on the dev PC when its holder was a Node child process with an IPC channel. So the machine-wide lock is a named pipe derived from the data folder, owned by the service; pipe names are machine-wide and the OS removes the pipe when the process dies. `instance.lock` keeps the holder record (PID, Windows user, start time). The behavior required here is unchanged. Evidence: [evidence/phase2.md](evidence/phase2.md).
 
 ### R-9 Disk margins
 - **Decision**: check free space on the data volume at start and before every write command, with a cached reading (≤ 10 s old). Warning below max(500 MB, 3 × DB size); critical below max(100 MB, 1.2 × DB size). Both are configurable in `machine.json`. **Before a migration snapshot**, require free space ≥ 2.2 × DB size. Otherwise go to `UpgradeFailed` with "Free up X MB, then restart". Data stays at the old version.

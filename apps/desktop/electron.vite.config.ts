@@ -10,12 +10,18 @@ const buildInfo: unknown = JSON.parse(
 );
 const define = { __TINDAHANPOS_BUILD__: JSON.stringify(buildInfo) };
 
+// Workspace packages (@tindahanpos/*) are devDependencies, so they are bundled from TypeScript source.
+// Only runtime dependencies (better-sqlite3, a native module) stay external and ship in node_modules.
 export default defineConfig({
   main: {
     define,
     build: {
       rollupOptions: {
-        input: { index: resolve(import.meta.dirname, 'src/main/index.ts') },
+        input: {
+          index: resolve(import.meta.dirname, 'src/main/index.ts'),
+          // The core service runs in its own utilityProcess (research R-1): out/main/service.js.
+          service: resolve(import.meta.dirname, 'src/service/index.ts'),
+        },
       },
     },
   },

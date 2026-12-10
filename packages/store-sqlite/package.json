@@ -11,7 +11,9 @@
     "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "better-sqlite3": "13.2.0"
+    "better-sqlite3": "13.2.0",
+    "@tindahanpos/domain": "0.1.0",
+    "@tindahanpos/contracts": "0.1.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0"

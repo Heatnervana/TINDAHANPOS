@@ -5,7 +5,9 @@
   "description": "Command envelope, zod schemas, error codes and events (contracts/commands.md). No Electron.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./command-types": "./src/command-types.ts",
+    "./events": "./src/events.ts"
   },
   "scripts": {
     "typecheck": "node ../../tools/tsc7.ts --noEmit -p tsconfig.json"

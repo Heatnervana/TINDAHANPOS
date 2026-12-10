@@ -3,5 +3,11 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["electron.vite.config.ts", "src/main", "src/preload", "src/build-info.d.ts"]
+  "include": [
+    "electron.vite.config.ts",
+    "src/main",
+    "src/preload",
+    "src/service",
+    "src/build-info.d.ts"
+  ]
 }

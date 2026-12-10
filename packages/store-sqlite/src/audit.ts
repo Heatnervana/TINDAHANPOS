@@ -1,0 +1,166 @@
+// Audit writer and chain verification (task T019; research R-7, R-11; FR-030–FR-032).
+// hash = SHA-256(prev_hash ‖ canonical JSON of every other column); genesis prev_hash = 64 zeros.
+import { createHash } from 'node:crypto';
+import { newUuidV7, type AuditEventCode, type AuditResult } from '@tindahanpos/contracts';
+import { canonicalJson, manilaBusinessTime, type Clock, type JsonValue } from '@tindahanpos/domain';
+import type { Db } from './connection.ts';
+
+export const GENESIS_HASH = '0'.repeat(64);
+/** A wall-clock change larger than this, not seen by the monotonic clock, is an anomaly. */
+export const CLOCK_ANOMALY_MS = 5 * 60 * 1000;
+
+export interface AuditInput {
+  event: AuditEventCode;
+  result: AuditResult;
+  actorUserId?: string | null;
+  approverUserId?: string | null;
+  target?: string | null;
+  reason?: string | null;
+  opId?: string | null;
+  /** Redacted detail; never secrets. For setting and user changes use { before, after } (FR-032). */
+  detail?: { [key: string]: JsonValue };
+}
+
+export interface AuditRow {
+  seq: number;
+  entry_id: string;
+  at_utc: string;
+  business_time: string;
+  clock_anomaly: 0 | 1;
+  actor_user_id: string | null;
+  approver_user_id: string | null;
+  event: AuditEventCode;
+  target: string | null;
+  reason: string | null;
+  result: AuditResult;
+  op_id: string | null;
+  detail_json: string;
+  prev_hash: string;
+  hash: string;
+}
+
+type Fields = Omit<AuditRow, 'prev_hash' | 'hash'>;
+
+export function entryHash(prevHash: string, fields: Fields): string {
+  return createHash('sha256')
+    .update(prevHash + canonicalJson(fields))
+    .digest('hex');
+}
+
+const INSERT = `INSERT INTO audit_entry
+  (seq, entry_id, at_utc, business_time, clock_anomaly, actor_user_id, approver_user_id, event, target, reason, result, op_id, detail_json, prev_hash, hash)
+  VALUES (@seq, @entry_id, @at_utc, @business_time, @clock_anomaly, @actor_user_id, @approver_user_id, @event, @target, @reason, @result, @op_id, @detail_json, @prev_hash, @hash)`;
+
+export class AuditWriter {
+  private readonly db: Db;
+  private readonly clock: Clock;
+  /** Wall and monotonic time of the previous entry written by this writer (this service run). */
+  private last: { wall: number; mono: number } | null = null;
+
+  constructor(db: Db, clock: Clock) {
+    this.db = db;
+    this.clock = clock;
+  }
+
+  /** Appends an entry inside the caller's transaction (or its own). Returns the stored row. */
+  append(input: AuditInput): AuditRow {
+    return this.db.transaction(() => {
+      const wall = this.clock.nowMs();
+      const mono = this.clock.monotonicMs();
+      const anomaly = this.detectAnomaly(wall, mono);
+      this.last = { wall, mono };
+      const row = this.insert(input, wall, anomaly ? 1 : 0);
+      if (anomaly) {
+        this.insert(
+          { event: 'clock.anomaly', result: 'ok', actorUserId: null, detail: anomaly },
+          wall,
+          1,
+        );
+      }
+      return row;
+    })();
+  }
+
+  private detectAnomaly(wall: number, mono: number): { [key: string]: JsonValue } | null {
+    if (this.last) {
+      const wallDeltaMs = wall - this.last.wall;
+      const monotonicDeltaMs = Math.round(mono - this.last.mono);
+      return Math.abs(wallDeltaMs - monotonicDeltaMs) > CLOCK_ANOMALY_MS
+        ? { kind: 'jump', wallDeltaMs, monotonicDeltaMs }
+        : null;
+    }
+    const previous = this.db
+      .prepare('SELECT at_utc FROM audit_entry ORDER BY seq DESC LIMIT 1')
+      .get() as { at_utc: string } | undefined;
+    if (previous && wall < Date.parse(previous.at_utc)) {
+      return {
+        kind: 'behind_last_entry',
+        lastAtUtc: previous.at_utc,
+        nowUtc: new Date(wall).toISOString(),
+      };
+    }
+    return null;
+  }
+
+  private insert(input: AuditInput, wall: number, clockAnomaly: 0 | 1): AuditRow {
+    const head = this.db
+      .prepare('SELECT seq, hash FROM audit_entry ORDER BY seq DESC LIMIT 1')
+      .get() as { seq: number; hash: string } | undefined;
+    const fields: Fields = {
+      seq: (head?.seq ?? 0) + 1,
+      entry_id: newUuidV7(wall),
+      at_utc: new Date(wall).toISOString(),
+      business_time: manilaBusinessTime(wall),
+      clock_anomaly: clockAnomaly,
+      actor_user_id: input.actorUserId ?? null,
+      approver_user_id: input.approverUserId ?? null,
+      event: input.event,
+      target: input.target ?? null,
+      reason: input.reason ?? null,
+      result: input.result,
+      op_id: input.opId ?? null,
+      detail_json: canonicalJson(input.detail ?? {}),
+    };
+    const prevHash = head?.hash ?? GENESIS_HASH;
+    const row: AuditRow = { ...fields, prev_hash: prevHash, hash: entryHash(prevHash, fields) };
+    this.db.prepare(INSERT).run(row);
+    return row;
+  }
+}
+
+export interface ChainCheck {
+  ok: boolean;
+  lastSeq: number;
+  firstBadSeq?: number;
+}
+
+/** Recomputes the chain. With `fromSeq`, trusts entries before it (incremental startup check). */
+export function verifyChain(db: Db, options: { fromSeq?: number } = {}): ChainCheck {
+  const lastSeq = (
+    db.prepare('SELECT ifnull(max(seq), 0) AS n FROM audit_entry').get() as { n: number }
+  ).n;
+  const from = Math.max(1, options.fromSeq ?? 1);
+  let prevHash = GENESIS_HASH;
+  if (from > 1) {
+    const before = db.prepare('SELECT hash FROM audit_entry WHERE seq = ?').get(from - 1) as
+      { hash: string } | undefined;
+    if (!before) return { ok: false, lastSeq, firstBadSeq: from - 1 };
+    prevHash = before.hash;
+  }
+  let expected = from;
+  for (const raw of db
+    .prepare('SELECT * FROM audit_entry WHERE seq >= ? ORDER BY seq')
+    .iterate(from)) {
+    const { prev_hash, hash, ...fields } = raw as AuditRow;
+    if (
+      fields.seq !== expected ||
+      prev_hash !== prevHash ||
+      hash !== entryHash(prev_hash, fields)
+    ) {
+      return { ok: false, lastSeq, firstBadSeq: expected };
+    }
+    prevHash = hash;
+    expected++;
+  }
+  return { ok: true, lastSeq };
+}

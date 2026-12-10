@@ -54,25 +54,25 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 **⚠️ No user story starts before this phase passes its tests.**
 
 ### Tests first
-- [ ] T011 [P] Contract tests for the envelope, the error codes and every command schema in `packages/contracts/test/commands.test.ts` (contracts/commands.md)
-- [ ] T012 [P] Persistence tests in `packages/store-sqlite/test/pragmas-triggers.test.ts`: WAL/FULL/foreign_keys set; UPDATE/DELETE on `audit_entry` aborts (data-model.md `audit_entry`); `operation_result.op_id` uniqueness (data-model.md `operation_result.op_id`)
-- [ ] T013 [P] Service tests for idempotency in `packages/service/test/idempotency.test.ts`: a replay returns the stored result; the same `opId` with a different hash → `OP_ID_CONFLICT` (data-model.md `operation_result.request_hash`); `op.status` for known and unknown ids
-- [ ] T014 [P] Audit-chain tests in `packages/store-sqlite/test/audit-chain.test.ts`: canonicalization, genesis hash, an edit detected at the correct seq (data-model.md `audit_entry.prev_hash`, `audit_entry.hash`, `audit_entry.seq`)
+- [x] T011 [P] Contract tests for the envelope, the error codes and every command schema in `packages/contracts/test/commands.test.ts` (contracts/commands.md) — ✅ [evidence](evidence/phase2.md)
+- [x] T012 [P] Persistence tests in `packages/store-sqlite/test/pragmas-triggers.test.ts`: WAL/FULL/foreign_keys set; UPDATE/DELETE on `audit_entry` aborts (data-model.md `audit_entry`); `operation_result.op_id` uniqueness (data-model.md `operation_result.op_id`) — ✅ [evidence](evidence/phase2.md)
+- [x] T013 [P] Service tests for idempotency in `packages/service/test/idempotency.test.ts`: a replay returns the stored result; the same `opId` with a different hash → `OP_ID_CONFLICT` (data-model.md `operation_result.request_hash`); `op.status` for known and unknown ids — ✅ [evidence](evidence/phase2.md)
+- [x] T014 [P] Audit-chain tests in `packages/store-sqlite/test/audit-chain.test.ts`: canonicalization, genesis hash, an edit detected at the correct seq (data-model.md `audit_entry.prev_hash`, `audit_entry.hash`, `audit_entry.seq`) — ✅ [evidence](evidence/phase2.md)
 
 ### Implementation
-- [ ] T015 `packages/contracts/src`: envelope, zod schemas for all commands in contracts/commands.md, error codes, event types
-- [ ] T016 `packages/store-sqlite/src/connection.ts`: open with the R-2 pragmas, `BEGIN IMMEDIATE` helper, read-only open
-- [ ] T017 `packages/store-sqlite/migrations/0001_foundation.sql`: every table in data-model.md with CHECK constraints for `store_meta.kind`, `store_meta.idle_lock_minutes` (1–30), `app_user.role`, `app_user.secret_kind`, `app_user.username` length, `register.number` (1–99), `override_approval.reason` length, `audit_entry.result`, `operation_result.status`, `backup_record.kind`; plus the append-only triggers. Also cite and enforce `app_user.display_name` (1–60), `register.name` uniqueness, `register.active` (exactly one in S1), `store_meta.currency` (`PHP`), `store_meta.timezone` (`Asia/Manila`), `store_meta.tax_registration`, `store_meta.fiscal_status` (`not_activated`), `store_meta.branch_code` (5 digits), `recovery_code.code_hash` (one unconsumed code: partial unique index), `audit_entry.event` (code list), and `override_approval.operation`/`target`/`request_hash` NOT NULL
-- [ ] T018 `packages/store-sqlite/src/migrate.ts`: checksum ledger (data-model.md `schema_migration.checksum`), downgrade refusal, single-transaction apply (research R-3). The snapshot hook arrives in T049
-- [ ] T019 `packages/store-sqlite/src/audit.ts`: append with chain (research R-7) and clock-anomaly flag (data-model.md `audit_entry.clock_anomaly`, research R-11)
-- [ ] T020 `packages/service/src/bus.ts`: command bus doing validate → authorize → execute in a transaction → audit → `operation_result`, plus `op.status`
-- [ ] T021 `packages/service/src/host.ts`: utilityProcess / plain Node entry and the MessagePort protocol (research R-1)
-- [ ] T022 `apps/desktop/src/main`: single-instance lock plus the `instance.lock` file (research R-8), window security options, navigation/permission handlers, IPC router with sender check and payload cap, and fuses in `afterPack`
-- [ ] T023 `apps/desktop/src/preload/index.ts`: frozen `pos.invoke`/`pos.on` with the command allow-list generated from packages/contracts
-- [ ] T024 `packages/service/src/jobs/disk.ts`: disk-margin checks before writes (research R-9; FR-043)
-- [ ] T025 `packages/service/src/log.ts`: JSON-lines logger with a redaction allow-list and 14-day rotation (research R-13)
+- [x] T015 `packages/contracts/src`: envelope, zod schemas for all commands in contracts/commands.md, error codes, event types — ✅ [evidence](evidence/phase2.md)
+- [x] T016 `packages/store-sqlite/src/connection.ts`: open with the R-2 pragmas, `BEGIN IMMEDIATE` helper, read-only open — ✅ [evidence](evidence/phase2.md)
+- [x] T017 `packages/store-sqlite/migrations/0001_foundation.sql`: every table in data-model.md with CHECK constraints for `store_meta.kind`, `store_meta.idle_lock_minutes` (1–30), `app_user.role`, `app_user.secret_kind`, `app_user.username` length, `register.number` (1–99), `override_approval.reason` length, `audit_entry.result`, `operation_result.status`, `backup_record.kind`; plus the append-only triggers. Also cite and enforce `app_user.display_name` (1–60), `register.name` uniqueness, `register.active` (exactly one in S1), `store_meta.currency` (`PHP`), `store_meta.timezone` (`Asia/Manila`), `store_meta.tax_registration`, `store_meta.fiscal_status` (`not_activated`), `store_meta.branch_code` (5 digits), `recovery_code.code_hash` (one unconsumed code: partial unique index), `audit_entry.event` (code list), and `override_approval.operation`/`target`/`request_hash` NOT NULL — ✅ [evidence](evidence/phase2.md)
+- [x] T018 `packages/store-sqlite/src/migrate.ts`: checksum ledger (data-model.md `schema_migration.checksum`), downgrade refusal, single-transaction apply (research R-3). The snapshot hook arrives in T049 — ✅ [evidence](evidence/phase2.md)
+- [x] T019 `packages/store-sqlite/src/audit.ts`: append with chain (research R-7) and clock-anomaly flag (data-model.md `audit_entry.clock_anomaly`, research R-11) — ✅ [evidence](evidence/phase2.md)
+- [x] T020 `packages/service/src/bus.ts`: command bus doing validate → authorize → execute in a transaction → audit → `operation_result`, plus `op.status` — ✅ [evidence](evidence/phase2.md)
+- [x] T021 `packages/service/src/host.ts`: utilityProcess / plain Node entry and the MessagePort protocol (research R-1) — ✅ [evidence](evidence/phase2.md)
+- [x] T022 `apps/desktop/src/main`: single-instance lock plus the `instance.lock` file (research R-8), window security options, navigation/permission handlers, IPC router with sender check and payload cap, and fuses in `afterPack` — ✅ [evidence](evidence/phase2.md) (port broker per R-1; R-8 via named pipe + `instance.lock` holder record; fuses via electron-builder `electronFuses`. Second-Windows-user check (AC-605) is on ENV-A)
+- [x] T023 `apps/desktop/src/preload/index.ts`: frozen `pos.invoke`/`pos.on` with the command allow-list generated from packages/contracts — ✅ [evidence](evidence/phase2.md)
+- [x] T024 `packages/service/src/jobs/disk.ts`: disk-margin checks before writes (research R-9; FR-043) — ✅ [evidence](evidence/phase2.md)
+- [x] T025 `packages/service/src/log.ts`: JSON-lines logger with a redaction allow-list and 14-day rotation (research R-13) — ✅ [evidence](evidence/phase2.md)
 
-**Checkpoint**: T011–T014 green, and the app opens an empty window that reaches the service through `app.status`.
+**Checkpoint**: T011–T014 green, and the app opens an empty window that reaches the service through `app.status`. ✅ Met 2026-12-10 ([evidence](evidence/phase2.md))
 
 ---
 

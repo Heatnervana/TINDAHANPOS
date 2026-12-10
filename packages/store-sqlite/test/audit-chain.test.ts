@@ -1,0 +1,156 @@
+// T014: canonical hashing, genesis, edit detection at the right seq, clock anomaly (R-7, R-11).
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { canonicalJson, type Clock } from '@tindahanpos/domain';
+import { describe, expect, it } from 'vitest';
+import { AuditWriter, GENESIS_HASH, migrate, openStore, verifyChain } from '../src/index.ts';
+import { tempDir } from './helpers.ts';
+
+class FakeClock implements Clock {
+  wall = Date.parse('2026-12-10T01:00:00.000Z');
+  mono = 1_000_000;
+  nowMs(): number {
+    return this.wall;
+  }
+  monotonicMs(): number {
+    return this.mono;
+  }
+  advance(ms: number): void {
+    this.wall += ms;
+    this.mono += ms;
+  }
+}
+
+function setup() {
+  const db = openStore(path.join(tempDir(), 'store.db'));
+  migrate(db, { appVersion: 't' });
+  const clock = new FakeClock();
+  return { db, clock, writer: new AuditWriter(db, clock) };
+}
+
+describe('audit hash chain', () => {
+  it('starts from the genesis hash and links each entry to the previous one', () => {
+    const { db, writer, clock } = setup();
+    const a = writer.append({ event: 'store.created', result: 'ok', actorUserId: null });
+    clock.advance(1000);
+    const b = writer.append({
+      event: 'auth.signin',
+      result: 'ok',
+      actorUserId: 'u1',
+      detail: { method: 'password' },
+    });
+    expect(GENESIS_HASH).toBe('0'.repeat(64));
+    expect(a.seq).toBe(1);
+    expect(a.prev_hash).toBe(GENESIS_HASH);
+    expect(b.seq).toBe(2);
+    expect(b.prev_hash).toBe(a.hash);
+    expect(b.business_time).toBe('2026-12-10T09:00:01.000+08:00');
+    db.close();
+  });
+
+  it('hashes SHA-256(prev_hash ‖ canonical JSON of the other fields)', () => {
+    const { db, writer } = setup();
+    const e = writer.append({
+      event: 'settings.changed',
+      result: 'ok',
+      actorUserId: 'u1',
+      target: 'setting:idle',
+      detail: { before: { m: 5 }, after: { m: 10 } },
+    });
+    const { hash, prev_hash, ...fields } = e;
+    expect(hash).toBe(
+      createHash('sha256')
+        .update(prev_hash + canonicalJson(fields))
+        .digest('hex'),
+    );
+    expect(e.detail_json).toBe('{"after":{"m":10},"before":{"m":5}}');
+    db.close();
+  });
+
+  it('verifies an intact chain, including incrementally from a seq', () => {
+    const { db, writer } = setup();
+    for (let i = 0; i < 20; i++)
+      writer.append({ event: 'auth.signin', result: 'ok', actorUserId: `u${i}` });
+    expect(verifyChain(db)).toEqual({ ok: true, lastSeq: 20 });
+    expect(verifyChain(db, { fromSeq: 15 })).toEqual({ ok: true, lastSeq: 20 });
+    db.close();
+  });
+
+  it('detects an edit made outside the app at the edited seq (AC-403)', () => {
+    const { db, writer } = setup();
+    for (let i = 0; i < 10; i++)
+      writer.append({ event: 'auth.signin', result: 'ok', actorUserId: `u${i}` });
+    // Simulate tampering by someone holding the file: bypass the triggers.
+    db.exec('drop trigger audit_entry_no_update');
+    db.exec("update audit_entry set actor_user_id = 'intruder' where seq = 7");
+    expect(verifyChain(db)).toEqual({ ok: false, lastSeq: 10, firstBadSeq: 7 });
+    db.close();
+  });
+
+  it('detects a deleted entry as a sequence gap', () => {
+    const { db, writer } = setup();
+    for (let i = 0; i < 5; i++)
+      writer.append({ event: 'auth.signin', result: 'ok', actorUserId: `u${i}` });
+    db.exec('drop trigger audit_entry_no_delete');
+    db.exec('delete from audit_entry where seq = 3');
+    expect(verifyChain(db)).toMatchObject({ ok: false, firstBadSeq: 3 });
+    db.close();
+  });
+
+  it('continues the chain across writer instances (restart)', () => {
+    const { db, writer, clock } = setup();
+    writer.append({ event: 'store.created', result: 'ok', actorUserId: null });
+    clock.advance(5000);
+    const next = new AuditWriter(db, clock).append({
+      event: 'service.restarted',
+      result: 'ok',
+      actorUserId: null,
+    });
+    expect(next.seq).toBe(2);
+    expect(verifyChain(db).ok).toBe(true);
+    db.close();
+  });
+});
+
+describe('clock anomaly (research R-11)', () => {
+  it('flags a wall-clock jump that the monotonic clock did not see, and records clock.anomaly', () => {
+    const { db, writer, clock } = setup();
+    writer.append({ event: 'auth.signin', result: 'ok', actorUserId: 'u1' });
+    clock.wall -= 60 * 60_000; // clock set back one hour
+    clock.mono += 1000;
+    const e = writer.append({ event: 'auth.signout', result: 'ok', actorUserId: 'u1' });
+    expect(e.clock_anomaly).toBe(1);
+    const events = db.prepare('select event, clock_anomaly from audit_entry order by seq').all();
+    expect(events).toEqual([
+      { event: 'auth.signin', clock_anomaly: 0 },
+      { event: 'auth.signout', clock_anomaly: 1 },
+      { event: 'clock.anomaly', clock_anomaly: 1 },
+    ]);
+    expect(verifyChain(db).ok).toBe(true);
+    db.close();
+  });
+
+  it('does not flag idle gaps', () => {
+    const { db, writer, clock } = setup();
+    writer.append({ event: 'auth.signin', result: 'ok', actorUserId: 'u1' });
+    clock.advance(3 * 60 * 60_000);
+    expect(
+      writer.append({ event: 'session.locked', result: 'ok', actorUserId: 'u1' }).clock_anomaly,
+    ).toBe(0);
+    db.close();
+  });
+
+  it('flags a start-up clock earlier than the last stored entry', () => {
+    const { db, writer, clock } = setup();
+    writer.append({ event: 'auth.signin', result: 'ok', actorUserId: 'u1' });
+    const restarted = new FakeClock();
+    restarted.wall = clock.wall - 24 * 60 * 60_000;
+    const e = new AuditWriter(db, restarted).append({
+      event: 'service.restarted',
+      result: 'ok',
+      actorUserId: null,
+    });
+    expect(e.clock_anomaly).toBe(1);
+    db.close();
+  });
+});

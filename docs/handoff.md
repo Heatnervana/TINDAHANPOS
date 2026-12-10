@@ -1,9 +1,15 @@
 # Handoff: current state
 
-**Updated**: 2026-12-10 · **Phase**: S0 (tooling + planning) complete and awaiting owner review · **No application code exists. Do not start implementation.**
+**Updated**: 2026-12-10 · **Phase**: S1 in progress. Phase 1 (setup) and **Phase 2 (foundation, T011–T025) done**; Phase 3 (US1 setup) next.
 
 ## Current task
-Owner review of the planning package. Next: resolve the decisions below → accept or amend ADR-0001…0005 and DESIGN.md → run the blocking spikes (tasks T001–T004) → `/speckit-implement` for S1 only after the plan is approved.
+Phase 2 is done, and its checkpoint is met: the window reaches the utilityProcess service through `app.status` ([evidence](../specs/001-store-foundation/evidence/phase2.md)).
+
+**Next:** Phase 3 / US1. Write the tests first (T026–T029), then T030 `setup.createStore`, T031 training, T032 full `app.status` and T033 screens.
+
+**Open items found in Phase 2 (no task yet):**
+1. ADR-0001 amendment 4: a sha256 manifest of unpacked `.node` files, checked before `require`. It needs a task (change control), for example under the packaging work.
+2. The SQLite cross-process lock anomaly with Node IPC children on the dev PC (evidence/phase2.md § Finding). The production utilityProcess is not affected. Repeat the probe on the clean VMs, and keep the T027 fault tests free of that assumption.
 
 ## Read first (in this order)
 1. [CLAUDE.md](../CLAUDE.md)
@@ -51,7 +57,8 @@ Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-reco
 | PowerShell 7 | Recommended (Spec Kit ≥ 1.6 will require it) | `winget install Microsoft.PowerShell` (owner action) |
 | Fiscal validation | Research only (FIS-01…30 candidates; 14 open items marked for qualified review) | Qualified review of `docs/research/ph-fiscal-research.md` § open items |
 | Spikes SPK-01, 05, 15 (gate G-A) | **Passed on the dev PC 2026-12-10** with 5 design amendments (ADR-0001 § Amendments; evidence in `specs/001-store-foundation/evidence/`) | Per-machine install done and passed (2026-12-10). Repeat on clean Win 10/11 VMs; then T004 accepts the ADR-0001 core stack. The spike is still installed: remove it with Apps & features → "TindahanPOS Spike" |
-| Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Phase 2: tests first (T011–T014), then T015–T025 |
+| Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Elevated install of `apps/desktop/release/TindahanPOS-Setup-0.1.0.exe` (needs the owner's UAC OK), then check the `%PROGRAMDATA%\TindahanPOS` ACL and keep-on-uninstall |
+| Phase 2 foundation (T011–T025) | **Done 2026-12-10**: 87 unit/integration tests and 5 e2e pass; `npm run verify` exit 0 ([evidence](../specs/001-store-foundation/evidence/phase2.md)) | Phase 3 (US1): T026–T029 tests first |
 | Other spikes | Planned, not run | SPK-03 (T076) next; printing spikes before S2 |
 | Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |
 | Impeccable engine binary | Git-ignored (25 MB) | After a fresh clone, restore it per tooling §7 |
@@ -62,7 +69,9 @@ Modified: `.specify/integration.json`, `.specify/init-options.json`, `.specify/.
 Outside the project: `C:\Users\Stat\src\pos-tooling-refs\` (reference clones). A transient `~/.claude/ecc/state.db` was created by a research trial and then deleted; this was verified.
 
 ## Evidence
-Tool hashes and smoke results: tooling §8–9. Research: `docs/research/`. No test evidence exists yet: there is no code.
+- Tool hashes and smoke results: tooling §8–9. Research: `docs/research/`.
+- Spikes: `specs/001-store-foundation/evidence/spk-*.md`.
+- Phase 1: `evidence/setup.md`. Phase 2: `evidence/phase2.md`.
 
 ## Next session prompt
-> Read docs/handoff.md. Verify skill discovery (tooling §9) and record `/context`. Apply my answers to D1–D11. Then run Phase 0 of specs/001-store-foundation/tasks.md (SPK-01, SPK-05, SPK-15) as throwaway spikes under `spikes/`, record the evidence, and update ADR-0001. Do not write production code until I approve plan.md.
+> Read docs/handoff.md and specs/001-store-foundation/evidence/phase2.md. Start Phase 3 (US1) of specs/001-store-foundation/tasks.md: write the failing tests T026, T028 and T029 first (T027 fault tests must not rely on SQLite locks between Node child processes), then implement T030–T033. Run `npm run verify` and `npm run e2e`, record the evidence, tick the tasks and commit locally.

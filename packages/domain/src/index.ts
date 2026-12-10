@@ -1,2 +1,4 @@
-// @tindahanpos/domain: entry point. Implementation starts in Phase 2 (specs/001-store-foundation/tasks.md).
-export {};
+// @tindahanpos/domain: pure rules shared by the service and (later) the LAN host. No I/O, no Electron.
+export { canonicalJson, type JsonValue } from './canonical.ts';
+export { systemClock } from './system-clock.ts';
+export { MANILA_OFFSET_MS, manilaBusinessDate, manilaBusinessTime, type Clock } from './time.ts';
