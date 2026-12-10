@@ -87,4 +87,19 @@ describe('migrate', () => {
     expect(calls).toEqual([[0, MIGRATIONS.length]]);
     db.close();
   });
+
+  it('reports a missing migration ledger as a MigrationError, not a raw SQLite error', () => {
+    const db = openStore(path.join(tempDir(), 'store.db'));
+    migrate(db, { appVersion: 't' });
+    db.exec('DROP TABLE schema_migration');
+    let caught: unknown;
+    try {
+      migrate(db, { appVersion: 't' });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(MigrationError);
+    expect((caught as MigrationError).code).toBe('LEDGER_MISSING');
+    db.close();
+  });
 });

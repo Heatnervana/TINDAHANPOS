@@ -154,3 +154,16 @@ describe('clock anomaly (research R-11)', () => {
     db.close();
   });
 });
+
+describe('chain stability across schema changes (review fix)', () => {
+  it('still verifies after a later migration adds a column to audit_entry', () => {
+    const { db, writer } = setup();
+    for (let i = 0; i < 3; i++)
+      writer.append({ event: 'auth.signin', result: 'ok', actorUserId: `u${i}` });
+    db.exec('ALTER TABLE audit_entry ADD COLUMN register_id TEXT');
+    expect(verifyChain(db)).toEqual({ ok: true, lastSeq: 3 });
+    writer.append({ event: 'auth.signout', result: 'ok', actorUserId: 'u0' });
+    expect(verifyChain(db)).toEqual({ ok: true, lastSeq: 4 });
+    db.close();
+  });
+});

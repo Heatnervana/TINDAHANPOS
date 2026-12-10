@@ -10,6 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import path from 'node:path';
 import {
+  isUuidV7,
   MAX_REQUEST_BYTES,
   parseRequest,
   type CommandError,
@@ -46,6 +47,8 @@ export type FromHost =
 
 export interface ServiceHost {
   stop(): Promise<void>;
+  /** Records an uncaught error (name and stack only) before the process exits. */
+  logFatal(error: unknown): void;
 }
 
 const DISK_POLL_MS = 10_000;
@@ -184,7 +187,8 @@ export function startServiceHost(
     }
     const request = (data as { request?: { type?: unknown; opId?: unknown } }).request;
     log?.info('command', {
-      opId: typeof request?.opId === 'string' ? request.opId : null,
+      // Only a well-formed id is logged: the field is renderer-supplied and could hold anything.
+      opId: isUuidV7(request?.opId) ? request?.opId : null,
       type: typeof request?.type === 'string' ? request.type.slice(0, 64) : null,
       status: response.status,
       code: 'error' in response ? response.error.code : null,
@@ -227,7 +231,12 @@ export function startServiceHost(
     }
   });
 
-  return { stop };
+  function logFatal(error: unknown): void {
+    const e = error instanceof Error ? error : new Error(String(error));
+    log?.error('fatal', { errorName: e.name, stack: e.stack ?? e.message });
+  }
+
+  return { stop, logFatal };
 }
 
 function safeUser(): string {

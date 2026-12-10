@@ -7,12 +7,15 @@ export function isUuidV7(value: unknown): value is string {
 
 let lastMs = -1;
 let counter = 0;
+/** Beyond this, a backward step is a clock correction: follow the clock instead of pinning the time. */
+const MAX_BACKWARD_MS = 5 * 60 * 1000;
 
 /** RFC 9562 UUIDv7 with a 12-bit counter, so ids made in the same millisecond still sort in order. */
 export function newUuidV7(nowMs: number = Date.now()): string {
   const rnd = new Uint8Array(16);
   globalThis.crypto.getRandomValues(rnd);
   let ms = Math.floor(nowMs);
+  if (lastMs - ms > MAX_BACKWARD_MS) lastMs = -1; // ordering across a corrected clock is the audit chain's job (R-11)
   if (ms <= lastMs) {
     counter = (counter + 1) & 0xfff;
     if (counter === 0) lastMs += 1;

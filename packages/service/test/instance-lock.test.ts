@@ -1,6 +1,6 @@
 // research R-8: one running instance per data folder on the PC, released by the OS when the holder dies.
 import { fork } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { acquireInstanceLock, instancePipeName } from '../src/index.ts';
@@ -43,5 +43,19 @@ describe('instance lock', () => {
     const after = await acquireInstanceLock(dir, holder);
     expect(after.ok).toBe(true);
     if (after.ok) await after.release();
+  });
+
+  it('is the same lock for every spelling of the folder (junction, case, trailing slash)', async () => {
+    const root = tempDir();
+    const real = path.join(root, 'data');
+    mkdirSync(real);
+    const junction = path.join(root, 'alias');
+    symlinkSync(real, junction, 'junction');
+    const first = await acquireInstanceLock(real, holder);
+    expect(first.ok).toBe(true);
+    for (const spelling of [junction, real.toUpperCase(), `${real}\\`]) {
+      expect((await acquireInstanceLock(spelling, holder)).ok).toBe(false);
+    }
+    if (first.ok) await first.release();
   });
 });

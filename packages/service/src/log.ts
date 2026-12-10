@@ -44,11 +44,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export class Logger {
   private readonly dir: string;
   private readonly nowMs: () => number;
+  /** Manila date of the last prune; retention is re-applied whenever the date changes. */
+  private prunedFor: string | null = null;
 
+  /** Never throws: a log folder that cannot be created or read must not stop the service. */
   constructor(options: { dir: string; nowMs?: () => number }) {
     this.dir = options.dir;
     this.nowMs = options.nowMs ?? Date.now;
-    mkdirSync(this.dir, { recursive: true });
+    try {
+      mkdirSync(this.dir, { recursive: true });
+    } catch {
+      // Lines are dropped until the folder becomes writable.
+    }
     this.prune();
   }
 
@@ -67,15 +74,30 @@ export class Logger {
 
   /** Deletes app-*.log files dated 14 or more days before today (Manila). Other files are kept. */
   prune(): void {
-    const cutoff = manilaBusinessDate(this.nowMs() - LOG_RETENTION_DAYS * DAY_MS);
-    for (const name of readdirSync(this.dir)) {
+    const now = this.nowMs();
+    this.prunedFor = manilaBusinessDate(now);
+    const cutoff = manilaBusinessDate(now - LOG_RETENTION_DAYS * DAY_MS);
+    let names: string[];
+    try {
+      names = readdirSync(this.dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
       const date = FILE_RE.exec(name)?.[1];
-      if (date && date <= cutoff) rmSync(path.join(this.dir, name), { force: true });
+      if (!date || date > cutoff) continue;
+      try {
+        rmSync(path.join(this.dir, name), { force: true });
+      } catch {
+        // Locked or not ours: try again on the next day change.
+      }
     }
   }
 
   private write(level: LogLevel, msg: string, fields: LogFields): void {
     const now = this.nowMs();
+    // A POS can stay open for weeks: re-apply retention when the Manila date changes (R-13).
+    if (manilaBusinessDate(now) !== this.prunedFor) this.prune();
     const line: Record<string, unknown> = { t: new Date(now).toISOString(), level, msg };
     const redacted: string[] = [];
     for (const [key, value] of Object.entries(fields)) {

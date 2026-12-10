@@ -199,3 +199,21 @@ describe('payload schemas (data-model.md validation summary)', () => {
     expect(ok('app.status', {})).toBe(true);
   });
 });
+
+describe('UUIDv7 after a clock correction (review fix)', () => {
+  const msOf = (id: string) => parseInt(id.replace(/-/g, '').slice(0, 12), 16);
+
+  it('stays ordered for small backward steps', () => {
+    const t = Date.parse('2026-12-10T01:00:00.000Z');
+    const a = newUuidV7(t);
+    const b = newUuidV7(t - 1000);
+    expect(b > a).toBe(true);
+  });
+
+  it('follows the clock again after a large backward correction', () => {
+    const now = Date.parse('2026-12-10T01:00:00.000Z');
+    newUuidV7(Date.parse('2027-06-01T00:00:00.000Z')); // clock set a year ahead by mistake
+    const after = newUuidV7(now); // clock corrected
+    expect(Math.abs(msOf(after) - now)).toBeLessThan(1000);
+  });
+});

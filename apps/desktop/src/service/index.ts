@@ -15,8 +15,17 @@ function wrap(port: MessagePortMain): HostPort {
 
 const parentPort = process.parentPort;
 
-startServiceHost({
+const host = startServiceHost({
   post: (message) => parentPort.postMessage(message),
   onMessage: (listener) =>
     parentPort.on('message', (event) => listener(event.data, event.ports.map(wrap))),
 });
+
+// Record why the service died before it exits; main restarts it. Failures before this point (for
+// example, the native module not loading) reach main through stderr (main/service.ts).
+const die = (error: unknown) => {
+  host.logFatal(error);
+  process.exit(70);
+};
+process.on('uncaughtException', die);
+process.on('unhandledRejection', die);

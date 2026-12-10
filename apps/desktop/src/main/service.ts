@@ -1,5 +1,7 @@
 // Supervises the core service utilityProcess and brokers one MessagePort per window (research R-1).
 // Main never sees command payloads: the renderer talks to the service on its port.
+import { appendFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
 import {
   MessageChannelMain,
   utilityProcess,
@@ -10,6 +12,8 @@ import type { FromHost, HostConfig } from '@tindahanpos/service';
 
 const RESTART_DELAYS_MS = [250, 1000, 3000];
 const MAX_CRASHES = 5;
+/** Cap on service stderr kept per app run, so a crash loop cannot fill the disk. */
+const MAX_STDERR_BYTES = 1024 * 1024;
 const CRASH_WINDOW_MS = 60_000;
 
 export interface SupervisorEvents {
@@ -26,6 +30,7 @@ export class ServiceSupervisor {
   private stopping = false;
   private crashes: number[] = [];
   private readonly clients = new Set<WebContents>();
+  private stderrBytes = 0;
 
   constructor(entry: string, config: HostConfig, events: SupervisorEvents) {
     this.entry = entry;
@@ -37,9 +42,12 @@ export class ServiceSupervisor {
     this.ready = false;
     const child = utilityProcess.fork(this.entry, [], {
       serviceName: 'TindahanPOS Service',
-      stdio: 'ignore',
+      // stderr is kept: it is the only trace of a crash before the service's own logger exists
+      // (for example, the native SQLite module failing to load).
+      stdio: ['ignore', 'ignore', 'pipe'],
     });
     this.child = child;
+    child.stderr?.on('data', (chunk: Buffer) => this.keepStderr(chunk));
     child.on('message', (message: FromHost) => {
       if (message.kind === 'ready') {
         this.ready = true;
@@ -87,6 +95,19 @@ export class ServiceSupervisor {
     this.stopping = true;
     this.child?.postMessage({ kind: 'shutdown' });
     this.child?.kill();
+  }
+
+  private keepStderr(chunk: Buffer): void {
+    if (this.stderrBytes >= MAX_STDERR_BYTES) return;
+    const part = chunk.subarray(0, MAX_STDERR_BYTES - this.stderrBytes);
+    this.stderrBytes += part.length;
+    try {
+      const dir = path.join(this.config.dataDir, 'logs');
+      mkdirSync(dir, { recursive: true });
+      appendFileSync(path.join(dir, 'service-stderr.log'), part);
+    } catch {
+      // Diagnostic only.
+    }
   }
 
   private sendPort(wc: WebContents): void {

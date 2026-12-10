@@ -117,4 +117,27 @@ describe('service host', () => {
     expect(text).toContain(`"opId":"${opId}"`);
     expect(text).not.toContain('secret-pin-0000');
   });
+
+  it('does not log an opId that is not a UUIDv7 (it could hold anything)', async () => {
+    const { send, dataDir } = await boot();
+    await send({ opId: 'pin-4321-leaked', type: 'auth.lock', v: 1, payload: {} });
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const logDir = path.join(dataDir, 'logs');
+    const text = readdirSync(logDir)
+      .map((f) => readFileSync(path.join(logDir, f), 'utf8'))
+      .join('');
+    expect(text).toContain('"type":"auth.lock"');
+    expect(text).not.toContain('pin-4321-leaked');
+  });
+
+  it('logs a fatal error with its stack before the process exits', async () => {
+    const { host, dataDir } = await boot();
+    host.logFatal(new TypeError('boom at startup'));
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const logDir = path.join(dataDir, 'logs');
+    const text = readdirSync(logDir)
+      .map((f) => readFileSync(path.join(logDir, f), 'utf8'))
+      .join('');
+    expect(text).toMatch(/"level":"error","msg":"fatal".*"errorName":"TypeError".*boom at startup/);
+  });
 });

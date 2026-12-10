@@ -207,8 +207,11 @@ export function createBus(options: BusOptions): Bus {
             audit: (entry) => audit.append({ ...entry, opId }),
           }),
         )();
-        store('ok', handler.redact ? handler.redact(result) : result);
-        return { opId, status: 'ok', result } satisfies ResponseEnvelope;
+        // The live answer is the JSON form of the result, so it equals what a replay returns
+        // (undefined → {}, Date → string, undefined fields dropped). Redacted results differ by design.
+        const live = JSON.parse(JSON.stringify(result ?? {})) as unknown;
+        store('ok', handler.redact ? handler.redact(result) : live);
+        return { opId, status: 'ok', result: live } satisfies ResponseEnvelope;
       } catch (e) {
         if (!(e instanceof Rejection)) throw e;
         const error = e.toError();

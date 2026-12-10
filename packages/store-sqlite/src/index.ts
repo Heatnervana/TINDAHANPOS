@@ -1,5 +1,6 @@
 // @tindahanpos/store-sqlite: SQLite persistence. No Electron.
 export {
+  AUDIT_HASHED_COLUMNS,
   AuditWriter,
   CLOCK_ANOMALY_MS,
   entryHash,

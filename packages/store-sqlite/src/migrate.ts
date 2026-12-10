@@ -7,7 +7,11 @@ import type { Db } from './connection.ts';
 import { MIGRATIONS, type Migration } from './migrations.ts';
 
 export type MigrationErrorCode =
-  'DOWNGRADE_REFUSED' | 'CHECKSUM_MISMATCH' | 'MIGRATION_FAILED' | 'BAD_MIGRATION_LIST';
+  | 'DOWNGRADE_REFUSED'
+  | 'CHECKSUM_MISMATCH'
+  | 'MIGRATION_FAILED'
+  | 'BAD_MIGRATION_LIST'
+  | 'LEDGER_MISSING';
 
 export class MigrationError extends Error {
   readonly code: MigrationErrorCode;
@@ -57,14 +61,17 @@ export function migrate(db: Db, options: MigrateOptions): MigrateResult {
   }
 
   if (current > 0) {
-    const ledger = new Map(
-      (
-        db.prepare('SELECT version, checksum FROM schema_migration').all() as Array<{
-          version: number;
-          checksum: string;
-        }>
-      ).map((r) => [r.version, r.checksum]),
-    );
+    let rows: Array<{ version: number; checksum: string }>;
+    try {
+      rows = db.prepare('SELECT version, checksum FROM schema_migration').all() as typeof rows;
+    } catch (e) {
+      throw new MigrationError(
+        'LEDGER_MISSING',
+        `schema ${current} has no readable migration ledger`,
+        { cause: e },
+      );
+    }
+    const ledger = new Map(rows.map((r) => [r.version, r.checksum]));
     for (const m of migrations.slice(0, current)) {
       const recorded = ledger.get(m.version);
       if (recorded !== m.checksum) {

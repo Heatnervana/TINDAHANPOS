@@ -6,6 +6,26 @@ import { canonicalJson, manilaBusinessTime, type Clock, type JsonValue } from '@
 import type { Db } from './connection.ts';
 
 export const GENESIS_HASH = '0'.repeat(64);
+
+/**
+ * The columns covered by the hash, fixed for all time. A later migration may add columns to
+ * audit_entry; they are not part of the hash, so old entries keep verifying.
+ */
+export const AUDIT_HASHED_COLUMNS = [
+  'seq',
+  'entry_id',
+  'at_utc',
+  'business_time',
+  'clock_anomaly',
+  'actor_user_id',
+  'approver_user_id',
+  'event',
+  'target',
+  'reason',
+  'result',
+  'op_id',
+  'detail_json',
+] as const;
 /** A wall-clock change larger than this, not seen by the monotonic clock, is an anomaly. */
 export const CLOCK_ANOMALY_MS = 5 * 60 * 1000;
 
@@ -40,6 +60,12 @@ export interface AuditRow {
 }
 
 type Fields = Omit<AuditRow, 'prev_hash' | 'hash'>;
+// Compile-time check: the hashed column list and the row fields are the same set.
+true satisfies [Exclude<keyof Fields, (typeof AUDIT_HASHED_COLUMNS)[number]>] extends [never]
+  ? [Exclude<(typeof AUDIT_HASHED_COLUMNS)[number], keyof Fields>] extends [never]
+    ? true
+    : false
+  : false;
 
 export function entryHash(prevHash: string, fields: Fields): string {
   return createHash('sha256')
@@ -149,7 +175,9 @@ export function verifyChain(db: Db, options: { fromSeq?: number } = {}): ChainCh
   }
   let expected = from;
   for (const raw of db
-    .prepare('SELECT * FROM audit_entry WHERE seq >= ? ORDER BY seq')
+    .prepare(
+      `SELECT ${AUDIT_HASHED_COLUMNS.join(', ')}, prev_hash, hash FROM audit_entry WHERE seq >= ? ORDER BY seq`,
+    )
     .iterate(from)) {
     const { prev_hash, hash, ...fields } = raw as AuditRow;
     if (

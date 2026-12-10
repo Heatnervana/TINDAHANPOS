@@ -7,7 +7,7 @@
 // dev PC (evidence: specs/001-store-foundation/evidence/phase2.md). The pipe was tested in all cases.
 // `<dataDir>\instance.lock` keeps the holder record (PID, Windows user, start time) for the message.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -20,11 +20,17 @@ export interface InstanceHolder {
 export type InstanceLockResult =
   { ok: true; release: () => Promise<void> } | { ok: false; holder: InstanceHolder | null };
 
+/** The folder's real path, so every spelling (junction, 8.3 name, case, trailing slash) gets one lock. */
+function canonicalDir(dataDir: string): string {
+  try {
+    return realpathSync.native(dataDir).toLowerCase();
+  } catch {
+    return path.resolve(dataDir).toLowerCase(); // not created yet: the host creates it before locking
+  }
+}
+
 export function instancePipeName(dataDir: string): string {
-  const key = createHash('sha256')
-    .update(path.resolve(dataDir).toLowerCase())
-    .digest('hex')
-    .slice(0, 16);
+  const key = createHash('sha256').update(canonicalDir(dataDir)).digest('hex').slice(0, 16);
   return `\\\\.\\pipe\\TindahanPOS-instance-${key}`;
 }
 

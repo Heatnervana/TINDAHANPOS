@@ -210,3 +210,35 @@ describe('op.status (architecture §6)', () => {
     });
   });
 });
+
+describe('live response equals its replay (review fix)', () => {
+  const noResult = defineCommand({
+    type: 'test.noResult',
+    kind: 'W',
+    payload: z.strictObject({}),
+    execute: () => undefined,
+  });
+  const richResult = defineCommand({
+    type: 'test.richResult',
+    kind: 'W',
+    payload: z.strictObject({}),
+    execute: () => ({ at: new Date(0), gone: undefined, n: 1 }),
+  });
+
+  it('returns exactly what a retry with the same opId returns', () => {
+    const db = openStore(path.join(tempDir(), 'store.db'));
+    onCleanup(() => db.close());
+    migrate(db, { appVersion: 't' });
+    const bus = createBus({
+      db,
+      audit: new AuditWriter(db, systemClock),
+      handlers: [noResult, richResult],
+    });
+    for (const type of ['test.noResult', 'test.richResult']) {
+      const opId = newUuidV7();
+      const first = bus.dispatch({ opId, type, v: 1, payload: {} }, { webContentsId: 1 });
+      const replay = bus.dispatch({ opId, type, v: 1, payload: {} }, { webContentsId: 1 });
+      expect(first).toStrictEqual(replay);
+    }
+  });
+});

@@ -59,3 +59,23 @@ describe('Logger', () => {
     ]);
   });
 });
+
+describe('Logger retention and resilience (review fixes)', () => {
+  it('prunes again when the Manila date changes while the process keeps running', () => {
+    const dir = tempDir();
+    let now = Date.parse('2026-12-01T04:00:00.000Z');
+    const log = new Logger({ dir, nowMs: () => now });
+    log.info('day one', {});
+    expect(readdirSync(dir)).toEqual(['app-2026-12-01.log']);
+    now = Date.parse('2026-12-20T04:00:00.000Z'); // 19 days later, same process
+    log.info('day twenty', {});
+    expect(readdirSync(dir)).toEqual(['app-2026-12-20.log']);
+  });
+
+  it('never throws when the log folder cannot be created or read', () => {
+    const blocker = path.join(tempDir(), 'not-a-folder');
+    writeFileSync(blocker, 'file in the way');
+    const log = new Logger({ dir: path.join(blocker, 'logs'), nowMs: () => 0 });
+    expect(() => log.error('still works', { opId: 'x' })).not.toThrow();
+  });
+});

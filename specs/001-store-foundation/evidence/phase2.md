@@ -15,13 +15,30 @@ service returned over its MessagePort.
 
 | Check | Command | Result |
 |---|---|---|
-| Type check (TS 7), lint, format, unit and integration tests | `npm run verify` | exit 0. 14 test files, **87 tests passed** |
+| Type check (TS 7), lint, format, unit and integration tests | `npm run verify` | exit 0. 14 test files, **97 tests passed** (87 at b173f4e + 10 review-fix tests) |
 | Build | `npm run build` | OK: `out/main/index.js`, `out/main/service.js`, `out/preload/index.cjs` (4.5 kB, no zod), renderer |
 | E2E (unpackaged build, temporary data folder) | `npm run e2e` | **5 passed** |
 | Installer | `npm run dist` | OK: `TindahanPOS-Setup-0.1.0.exe` is 122,402,328 bytes. Only `better-sqlite3/prebuilds/win32-x64.node` is unpacked from the asar |
 
-Tests were written first and failed before any implementation existed (missing modules). Then each
-layer was implemented until its tests passed: domain → contracts → store-sqlite → service → desktop.
+**Test-first record (corrected after review):**
+- **Seen failing first:** T011–T014 plus the domain, migrate, disk and log tests were written before
+  their modules existed and were run red before implementation. The same holds for the review-fix
+  tests below.
+- **Written together with their code:** `host.test.ts` and `instance-lock.test.ts`. They were proved
+  able to fail afterwards by deliberately breaking the code (see "Red-runs" below).
+
+Each layer was then implemented until its tests passed: domain → contracts → store-sqlite → service →
+desktop.
+
+**Red-runs (2026-12-10):** the code was deliberately broken, the tests were run, and the code was
+restored.
+
+| Deliberate fault | Tests that failed |
+|---|---|
+| Instance lock: every holder gets a unique pipe name (no exclusivity) | 4: three `instance-lock.test.ts` cases + `host.test.ts` ALREADY_RUNNING |
+| Host: `app.status` says `ready`; size cap disabled; lock result ignored | 3: noStore, oversize/unknown/no-store refusals, ALREADY_RUNNING |
+
+All 32 service tests pass again after restoring the code.
 
 ## Tests by task
 
@@ -38,6 +55,21 @@ layer was implemented until its tests passed: domain → contracts → store-sql
 | T024 | `packages/service/test/disk.test.ts` | Warning below max(500 MB, 3×DB), critical below max(100 MB, 1.2×DB), retryable `DISK_CRITICAL`, cached reading ≤ 10 s, snapshot needs 2.2×DB |
 | T025 | `packages/service/test/log.test.ts` | One JSON object per line, file per Manila day; only allow-listed primitive fields; others listed under `redacted`; files 14+ days old deleted, other files kept |
 | T022/T023 | `tests/e2e/specs/shell.spec.ts` | app:// scheme, no Node in the renderer, frozen bridge with exactly `build`, `invoke`, `on`; checkpoint; the bridge refuses unknown commands, writes without opId, oversize requests and unknown events; a second launch exits 0 and the first keeps working; **the service is restarted after it is killed and the window reconnects** |
+
+## Review fixes (code review of b173f4e, 2026-12-10)
+
+| # | Finding | Fix | Test (failed first, then passed) |
+|---|---|---|---|
+| 1 | Log retention applied only at service start | Prune again whenever the Manila date changes | `log.test.ts` prunes on date change |
+| 2 | A write's live result could differ from its replay | The live result is the JSON form of what is stored | `idempotency.test.ts` live equals replay (`undefined`, `Date`, undefined fields) |
+| 3 | Any renderer-supplied `opId` string was logged | Only a valid UUIDv7 is logged | `host.test.ts` non-UUID opId not logged |
+| 4 | A log-folder error stopped the service | The Logger never throws (mkdir, readdir, rm guarded) | `log.test.ts` folder blocked by a file |
+| 5 | Service crashes left no trace | Uncaught errors are logged as `fatal` before exit 70. Service stderr goes to `logs/service-stderr.log`, capped at 1 MB per run | `host.test.ts` `logFatal`. **Not automated:** the stderr capture in main (no test forces a pre-logger crash) |
+| 6 | Instance lock keyed by path spelling | Key = real path (`realpathSync.native`), lowercased | `instance-lock.test.ts` junction, case, trailing slash |
+| 7 | `verifyChain` hashed `SELECT *` | A fixed, exported `AUDIT_HASHED_COLUMNS`, checked at compile time against the row type | `audit-chain.test.ts` verifies after `ALTER TABLE ... ADD COLUMN` |
+| 8 | Missing ledger threw a raw SQLite error | `MigrationError('LEDGER_MISSING')` | `migrate.test.ts` ledger dropped |
+| 9 | UUIDv7 time stayed pinned after a clock correction | A backward step over 5 min follows the clock again | `commands.test.ts` small steps stay ordered; large correction follows the clock |
+| 10 | This file overstated test-first | Corrected above, with red-runs | — |
 
 ## Design notes and deviations (for review)
 
