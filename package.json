@@ -26,6 +26,7 @@
     "dist": "npm run dist -w @tindahanpos/desktop",
     "e2e": "npm run build && npm run test -w @tindahanpos/e2e",
     "fixtures": "node tools/fixtures/generate.ts",
+    "fault": "vitest run --config vitest.fault.config.ts",
     "verify": "npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "devDependencies": {

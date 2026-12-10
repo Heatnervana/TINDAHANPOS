@@ -20,6 +20,7 @@ Phase 0 output of `/speckit-plan`. The stack evidence is in [docs/research/stack
 ### R-4 Atomic first-run setup
 - **Decision**: setup builds the DB in `…\stores\.pending-<uuid>\store.db`, writes all rows in one transaction, closes it, then atomically renames the folder to `<storeId>` and finally updates `config\machine.json` with a write-temp-then-rename. On start, leftover `.pending-*` folders are deleted.
 - **Rationale**: AC-103 says there is never a half-created store, even if power is lost between the DB commit and the config write.
+- **Implementation note (T030, 2026-12-10)**: the folder is built and renamed by `buildStore` (`packages/service/src/commands/build-store.ts`), shared with the training store. `machine.json` lives in `config\` and is the commit point. A crash after the rename but before `machine.json` leaves a complete store that nothing names: it is **kept, never deleted** (deleting a complete store on a guess is worse than an unused folder), and setup starts again. The fault harness (T027) checks that every folder under a final name is complete.
 
 ### R-5 Secret hashing
 - **Decision**: `scrypt` from `node:crypto` (N=2^15, r=8, p=1, 16-byte salt, 32-byte key; parameters stored in the encoded hash so they can be raised later). Compare in constant time.

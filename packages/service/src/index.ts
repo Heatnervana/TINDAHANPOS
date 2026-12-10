@@ -27,3 +27,20 @@ export {
   type HostPort,
   type ServiceHost,
 } from './host.ts';
+export { hashSecret, newRecoveryCode, normalizeRecoveryCode, verifySecret } from './secrets.ts';
+export {
+  cleanPending,
+  MachineConfigError,
+  readMachineConfig,
+  writeMachineConfig,
+  type MachineConfig,
+} from './store-files.ts';
+export { buildStore, type BuildStep, type StoreDeps } from './commands/build-store.ts';
+export { createStore, type CreatedStore } from './commands/setup.ts';
+export {
+  assertTrainingAvailable,
+  openTrainingStore,
+  trainingCommands,
+  type OpenedTraining,
+} from './commands/training.ts';
+export { listActiveUsers, type AppMode, type AppStatus } from './commands/app-status.ts';

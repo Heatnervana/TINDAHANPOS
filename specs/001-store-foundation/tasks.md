@@ -82,21 +82,21 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 **Independent Test**: spec US1 on ENV-A with networking disabled.
 
 ### Tests first
-- [ ] T026 [P] [US1] Service tests in `packages/service/test/setup.test.ts` (also `app_user.display_name`, `store_meta.currency`, `store_meta.timezone`): AC-102 (store + register + owner + recovery code + audit `store.created`); `ALREADY_SET_UP`; validation of `store_meta.business_name`, `store_meta.address`, `register.name`, `register.number`, `app_user.username`, and password policy (data-model.md fields)
-- [ ] T027 [P] [US1] Fault test in `tools/fault/setup.fault.ts`: kill at each step of research R-4 ×20 → no partial store (AC-103, SC-003)
+- [x] T026 [P] [US1] Service tests in `packages/service/test/setup.test.ts` (also `app_user.display_name`, `store_meta.currency`, `store_meta.timezone`): AC-102 (store + register + owner + recovery code + audit `store.created`); `ALREADY_SET_UP`; validation of `store_meta.business_name`, `store_meta.address`, `register.name`, `register.number`, `app_user.username`, and password policy (data-model.md fields) — ✅ [evidence](evidence/us1-setup.md)
+- [x] T027 [P] [US1] Fault test in `tools/fault/setup.fault.ts`: kill at each step of research R-4 ×20 → no partial store (AC-103, SC-003) — ✅ [evidence](evidence/us1-setup.md)
 - [ ] T027a [P] [US2] Fault test in `tools/fault/user-create.fault.ts`: kill during `user.create` ×20 → no partial user (SC-003)
 - [ ] T027b [US6] VM power-off runs on ENV-A for setup, user creation, migration and backup (20 cycles each; SC-003). Evidence in `evidence/power-off.md`
-- [ ] T028 [P] [US1] Training isolation test in `packages/service/test/training.test.ts`: `store_meta.kind` immutable; `TRAINING-` file naming; demo accounts only; `training.delete`; `TRAINING_UNAVAILABLE` when `store_meta.fiscal_status` ≠ `not_activated` (AC-104, FR-012, FIS-13, OD-104, research R-12)
-- [ ] T029 [P] [US1] E2E `tests/e2e/us1-setup.spec.ts`: welcome → setup → home; restart → sign-in (AC-102, AC-105), keyboard-only
+- [x] T028 [P] [US1] Training isolation test in `packages/service/test/training.test.ts`: `store_meta.kind` immutable; `TRAINING-` file naming; demo accounts only; `training.delete`; `TRAINING_UNAVAILABLE` when `store_meta.fiscal_status` ≠ `not_activated` (AC-104, FR-012, FIS-13, OD-104, research R-12) — ✅ [evidence](evidence/us1-setup.md)
+- [x] T029 [P] [US1] E2E `tests/e2e/us1-setup.spec.ts`: welcome → setup → home; restart → sign-in (AC-102, AC-105), keyboard-only (file is `tests/e2e/specs/us1-setup.spec.ts`) — ✅ [evidence](evidence/us1-setup.md)
 
 ### Implementation
-- [ ] T030 [US1] `packages/service/src/commands/setup.ts`: `setup.createStore` with pending-folder + atomic rename + machine.json temp-rename (research R-4; data-model.md `store_meta.setup_completed`, `store_meta.store_id`)
-- [ ] T031 [US1] `packages/service/src/commands/training.ts`: `setup.openTraining` (seeds demo accounts), `training.reset`, `training.delete`, gated on `fiscal_status`
-- [ ] T032 [US1] `packages/service/src/commands/app-status.ts`: modes noStore/ready/training/recovery/upgradeFailed
-- [ ] T033 [US1] Renderer screens in `apps/desktop/src/renderer/features/setup/`: welcome, business, register, owner, recovery-code confirmation, training banner
+- [x] T030 [US1] `packages/service/src/commands/setup.ts`: `setup.createStore` with pending-folder + atomic rename + machine.json temp-rename (research R-4; data-model.md `store_meta.setup_completed`, `store_meta.store_id`) — ✅ [evidence](evidence/us1-setup.md)
+- [x] T031 [US1] `packages/service/src/commands/training.ts`: `setup.openTraining` (seeds demo accounts), `training.reset`, `training.delete`, gated on `fiscal_status` — ✅ [evidence](evidence/us1-setup.md)
+- [x] T032 [US1] `packages/service/src/commands/app-status.ts`: modes noStore/ready/training/recovery/upgradeFailed (minimal store open in the host; full startup is T048) — ✅ [evidence](evidence/us1-setup.md)
+- [x] T033 [US1] Renderer screens in `apps/desktop/src/renderer/features/setup/`: welcome, business, register, owner, recovery-code confirmation, training banner — ✅ [evidence](evidence/us1-setup.md)
 - [ ] T034 [US1] Installer shortcuts and first-launch behavior verified on ENV-A (AC-101). Evidence in `evidence/us1-install.md`
 
-**Checkpoint**: US1 independently demonstrable.
+**Checkpoint**: US1 independently demonstrable. ⏳ Dev build 2026-12-10 ([evidence](evidence/us1-setup.md)): setup, recovery code, training and restart-to-sign-in work. Still open: T034 and T027b (ENV-A VMs), and signing the owner in after setup (needs US2 `auth.signIn`).
 
 ---
 

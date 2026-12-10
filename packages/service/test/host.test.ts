@@ -1,51 +1,10 @@
 // T021: the host protocol over real MessagePorts (Node's worker_threads ports stand in for Electron's).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { newUuidV7 } from '@tindahanpos/contracts';
 import { describe, expect, it } from 'vitest';
-import { startServiceHost, type FromHost, type HostParent, type HostPort } from '../src/index.ts';
-import { onCleanup, tempDir } from './helpers.ts';
-
-function nodePort(p: MessagePort): HostPort {
-  return {
-    post: (m) => p.postMessage(m),
-    onMessage: (fn) => p.on('message', fn),
-    onClose: (fn) => p.on('close', fn),
-    start: () => p.start(),
-    close: () => p.close(),
-  };
-}
-
-async function boot(dataDir = tempDir()) {
-  let deliver: ((message: unknown, ports: HostPort[]) => void) | null = null;
-  const fromHost: FromHost[] = [];
-  const parent: HostParent = { post: (m) => fromHost.push(m), onMessage: (fn) => (deliver = fn) };
-  const host = startServiceHost(parent);
-  onCleanup(() => void host.stop());
-  deliver!(
-    { kind: 'init', config: { dataDir, appVersion: '0.1.0', buildId: '0.1.0+dev.abc1234' } },
-    [],
-  );
-  await expect.poll(() => fromHost.length).toBeGreaterThan(0);
-  const { port1, port2 } = new MessageChannel();
-  onCleanup(() => port2.close());
-  deliver!({ kind: 'connect', webContentsId: 7 }, [nodePort(port1)]);
-  let next = 1;
-  const events: unknown[] = [];
-  const waiting = new Map<number, (r: unknown) => void>();
-  port2.on('message', (m: { id?: number; response?: unknown; event?: unknown }) => {
-    if (m.event) events.push(m.event);
-    if (m.id !== undefined) waiting.get(m.id)?.(m.response);
-  });
-  const send = (request: unknown) =>
-    new Promise<Record<string, unknown>>((resolve) => {
-      const id = next++;
-      waiting.set(id, resolve as (r: unknown) => void);
-      port2.postMessage({ id, request });
-    });
-  return { fromHost, send, events, dataDir, host };
-}
+import type { FromHost } from '../src/index.ts';
+import { boot } from './host-harness.ts';
 
 describe('service host', () => {
   it('starts, takes the instance lock and reports ready', async () => {

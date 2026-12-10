@@ -9,7 +9,8 @@ export const mainEntry = path.join(desktopDir, 'out', 'main', 'index.js');
 export interface LaunchedApp {
   app: ElectronApplication;
   dataDir: string;
-  close: () => Promise<void>;
+  /** Closes the app and deletes its data folder, unless `keepData` (to relaunch on the same data). */
+  close: (options?: { keepData?: boolean }) => Promise<void>;
 }
 
 /** Launches the unpackaged build with its own temporary data folder (never %PROGRAMDATA%). */
@@ -24,8 +25,9 @@ export async function launchApp(
   return {
     app,
     dataDir,
-    close: async () => {
+    close: async (options) => {
       await app.close();
+      if (options?.keepData) return;
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };

@@ -1,8 +1,15 @@
-// Placeholder screen. Real screens (welcome, setup, sign-in, ...) arrive with the user stories (T033+).
-// Phase 2 checkpoint: the window reaches the core service through app.status.
-import { useEffect, useState } from 'react';
+// Routes on the service's app.status (data-model.md state diagram). The service decides the mode;
+// the window only shows it.
+import { useCallback, useEffect, useState } from 'react';
+import { RecoveryCode } from '../features/setup/RecoveryCode.tsx';
+import { SetupWizard } from '../features/setup/SetupWizard.tsx';
+import { TrainingBanner } from '../features/setup/TrainingBanner.tsx';
+import { Welcome } from '../features/setup/Welcome.tsx';
+import { SignInList } from '../features/sign-in/SignInList.tsx';
+import { errorText, query, type AppStatus } from '../lib/pos.ts';
+import { Button, Screen } from '../ui/controls.tsx';
 
-const MODE_TEXT: Record<string, string> = {
+const MODE_TEXT: Record<AppStatus['mode'], string> = {
   noStore: 'No store set up yet',
   ready: 'Store ready',
   training: 'Training store',
@@ -10,45 +17,142 @@ const MODE_TEXT: Record<string, string> = {
   upgradeFailed: 'Upgrade could not be completed',
 };
 
+type View =
+  | { kind: 'loading' }
+  | { kind: 'unavailable'; text: string }
+  | { kind: 'status'; status: AppStatus }
+  | { kind: 'setup' }
+  | { kind: 'recoveryCode'; code: string; businessName: string }
+  | { kind: 'home'; businessName: string };
+
 export function App() {
-  const [status, setStatus] = useState<{ mode: string | null; text: string }>({
-    mode: null,
-    text: 'Connecting to the store service…',
-  });
+  const [view, setView] = useState<View>({ kind: 'loading' });
+  const [status, setStatus] = useState<AppStatus | null>(null);
+
+  const refresh = useCallback(async (): Promise<AppStatus | null> => {
+    const r = await query<AppStatus>('app.status');
+    if (r.ok) {
+      setStatus(r.result);
+      return r.result;
+    }
+    setStatus(null);
+    setView({ kind: 'unavailable', text: errorText(r.error) });
+    return null;
+  }, []);
 
   useEffect(() => {
     let live = true;
-    void window.pos.invoke({ type: 'app.status', v: 1, payload: {} }).then((response) => {
+    void query<AppStatus>('app.status').then((r) => {
       if (!live) return;
-      if (response.status === 'ok') {
-        const mode = (response.result as { mode: string }).mode;
-        setStatus({ mode, text: MODE_TEXT[mode] ?? mode });
-      } else {
-        setStatus({
-          mode: null,
-          text: `The store service is not available (${response.error.code}).`,
-        });
-      }
+      setStatus(r.ok ? r.result : null);
+      setView(
+        r.ok
+          ? { kind: 'status', status: r.result }
+          : { kind: 'unavailable', text: errorText(r.error) },
+      );
     });
     return () => {
       live = false;
     };
   }, []);
 
+  const showStatus = () =>
+    void refresh().then((s) => {
+      if (s) setView({ kind: 'status', status: s });
+    });
+
   return (
-    <main className="flex h-full flex-col items-center justify-center gap-2 bg-white font-sans text-neutral-900">
-      <h1 className="text-2xl font-semibold">TindahanPOS</h1>
-      <p
-        className="text-sm text-neutral-600"
-        data-testid="app-mode"
-        data-mode={status.mode ?? ''}
-        role="status"
-      >
-        {status.text}
-      </p>
-      <p className="text-xs tabular-nums text-neutral-500" data-testid="build-id">
-        Build {window.pos.build.buildId}
-      </p>
-    </main>
+    <div className="flex h-full flex-col">
+      {status?.mode === 'training' && <TrainingBanner />}
+      {renderView()}
+      <footer className="flex justify-between gap-4 border-t border-rule-2 px-6 py-2 text-label text-muted">
+        <span data-testid="app-mode" data-mode={status?.mode ?? ''} role="status">
+          {status
+            ? MODE_TEXT[status.mode]
+            : view.kind === 'loading'
+              ? 'Connecting to the store service…'
+              : ''}
+        </span>
+        <span className="tabular-nums" data-testid="build-id">
+          Build {window.pos.build.buildId}
+        </span>
+      </footer>
+    </div>
   );
+
+  function renderView() {
+    switch (view.kind) {
+      case 'loading':
+        return <main className="flex-1" aria-busy="true" />;
+      case 'unavailable':
+        return (
+          <Screen title="TindahanPOS">
+            <p>{view.text}</p>
+            <div>
+              <Button onClick={showStatus}>Try again</Button>
+            </div>
+          </Screen>
+        );
+      case 'setup':
+        return (
+          <SetupWizard
+            onCancel={showStatus}
+            onCreated={(code, businessName) => {
+              void refresh();
+              setView({ kind: 'recoveryCode', code, businessName });
+            }}
+          />
+        );
+      case 'recoveryCode':
+        return (
+          <RecoveryCode
+            code={view.code}
+            onDone={() => setView({ kind: 'home', businessName: view.businessName })}
+          />
+        );
+      case 'home':
+        return (
+          <Screen title={view.businessName}>
+            <p data-testid="home">
+              Your store is set up. Selling and accounts arrive in the next builds.
+            </p>
+          </Screen>
+        );
+      case 'status':
+        return statusView(view.status);
+    }
+  }
+
+  function statusView(s: AppStatus) {
+    switch (s.mode) {
+      case 'noStore':
+        return <Welcome onSetUp={() => setView({ kind: 'setup' })} onTrainingOpened={showStatus} />;
+      case 'ready':
+      case 'training':
+        return (
+          <SignInList
+            storeName={s.store?.businessName ?? 'TindahanPOS'}
+            training={s.mode === 'training'}
+          />
+        );
+      case 'recovery':
+        return (
+          <Screen title="TindahanPOS cannot open the store">
+            <p data-testid="recovery-mode">
+              The store data could not be opened safely, so nothing was changed. Ask your support
+              person for help. Your data has not been deleted.
+            </p>
+          </Screen>
+        );
+      case 'upgradeFailed':
+        return (
+          <Screen title="The update could not be finished">
+            <p>
+              The store data is unchanged and still at its previous version. Ask your support person
+              for help before using this PC for sales.
+            </p>
+          </Screen>
+        );
+    }
+  }
 }

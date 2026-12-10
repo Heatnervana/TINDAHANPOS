@@ -5,7 +5,7 @@ import { systemClock } from '@tindahanpos/domain';
 import { AuditWriter, migrate, openStore } from '@tindahanpos/store-sqlite';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createBus, defineCommand, Rejection, type DiskGuard } from '../src/index.ts';
+import { createBus, defineCommand, Rejection, requestHash, type DiskGuard } from '../src/index.ts';
 import { onCleanup, tempDir } from './helpers.ts';
 
 let failNext = false;
@@ -240,5 +240,20 @@ describe('live response equals its replay (review fix)', () => {
       const replay = bus.dispatch({ opId, type, v: 1, payload: {} }, { webContentsId: 1 });
       expect(first).toStrictEqual(replay);
     }
+  });
+});
+
+describe('request_hash never contains a secret (review of setup, research R-5)', () => {
+  it('masks secret fields before hashing, but still tells different requests apart', () => {
+    const user = '01900000-0000-7000-8000-000000000001';
+    expect(requestHash('auth.signIn', { userId: user, secret: '1111' })).toBe(
+      requestHash('auth.signIn', { userId: user, secret: '2222' }),
+    );
+    expect(
+      requestHash('setup.createStore', { owner: { username: 'a', password: 'p1-secret' } }),
+    ).toBe(requestHash('setup.createStore', { owner: { username: 'a', password: 'p2-secret' } }));
+    expect(requestHash('auth.signIn', { userId: user, secret: '1' })).not.toBe(
+      requestHash('auth.signIn', { userId: '01900000-0000-7000-8000-000000000002', secret: '1' }),
+    );
   });
 });

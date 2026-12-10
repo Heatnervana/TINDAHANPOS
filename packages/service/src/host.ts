@@ -14,11 +14,38 @@ import {
   MAX_REQUEST_BYTES,
   parseRequest,
   type CommandError,
+  type RequestEnvelope,
   type ResponseEnvelope,
   type ServiceEvent,
 } from '@tindahanpos/contracts';
-import type { CallContext } from './bus.ts';
+import { systemClock, type Clock } from '@tindahanpos/domain';
+import {
+  AuditWriter,
+  migrate,
+  MigrationError,
+  openStore,
+  schemaVersion,
+  type Db,
+} from '@tindahanpos/store-sqlite';
+import { createBus, type Bus, type CallContext, type CommandHandler } from './bus.ts';
+import {
+  listUsersCommand,
+  statusCommand,
+  touchCommand,
+  type AppMode,
+  type AppStatus,
+} from './commands/app-status.ts';
+import type { StoreDeps } from './commands/build-store.ts';
+import { createStore, setupWhenReady } from './commands/setup.ts';
+import { openTrainingStore, trainingCommands } from './commands/training.ts';
 import { acquireInstanceLock } from './instance-lock.ts';
+import { Rejection } from './rejection.ts';
+import {
+  cleanPending,
+  readMachineConfig,
+  realStoreFile,
+  trainingStoreFile,
+} from './store-files.ts';
 import { fileSystemDiskMonitor, type DiskMonitor, type DiskState } from './jobs/disk.ts';
 import { Logger } from './log.ts';
 
@@ -53,6 +80,14 @@ export interface ServiceHost {
 
 const DISK_POLL_MS = 10_000;
 
+interface OpenedStore {
+  storeId: string;
+  kind: 'real' | 'training';
+  businessName: string;
+  db: Db;
+  bus: Bus;
+}
+
 export function startServiceHost(
   parent: HostParent,
   options: { nowMs?: () => number } = {},
@@ -65,6 +100,10 @@ export function startServiceHost(
   let lastDiskState: DiskState | null = null;
   let releaseLock: (() => Promise<void>) | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  const clock: Clock = { nowMs, monotonicMs: systemClock.monotonicMs };
+  let mode: AppMode = 'noStore';
+  let current: OpenedStore | null = null;
+  let schema: number | null = null;
 
   const broadcast = (event: ServiceEvent) => {
     for (const port of ports.keys()) port.post({ event });
@@ -100,6 +139,9 @@ export function startServiceHost(
     }
     releaseLock = lock.release;
     disk = fileSystemDiskMonitor(cfg.dataDir, null, nowMs);
+    const removed = cleanPending(cfg.dataDir);
+    if (removed.length > 0) log.warn('removed unfinished setup folders', { count: removed.length });
+    loadActiveStore();
     pollDisk();
     timer = setInterval(pollDisk, DISK_POLL_MS);
     timer.unref();
@@ -120,38 +162,166 @@ export function startServiceHost(
     return { ...(opId ? { opId } : {}), status: 'rejected', error: { code, message, retryable } };
   }
 
-  /** Phase 2 has no store yet (setup is T030, opening a store is T048): only pre-store queries run. */
-  function dispatch(raw: unknown): ResponseEnvelope {
+  function storeDeps(): StoreDeps {
+    return { root: config?.dataDir ?? '', appVersion: config?.appVersion ?? 'unknown', clock };
+  }
+
+  function status(): AppStatus {
+    return {
+      mode,
+      ...(current
+        ? {
+            store: {
+              storeId: current.storeId,
+              kind: current.kind,
+              businessName: current.businessName,
+            },
+          }
+        : {}),
+      appVersion: config?.appVersion ?? 'unknown',
+      schemaVersion: schema,
+      diskState: disk?.state() ?? 'ok',
+    };
+  }
+
+  function setMode(next: AppMode, fields: { errorName?: string } = {}): void {
+    mode = next;
+    log?.info('mode', { mode, schemaVersion: schema, ...fields });
+  }
+
+  function closeCurrent(): void {
+    current?.db.close();
+    current = null;
+    schema = null;
+  }
+
+  function handlersFor(kind: 'real' | 'training'): CommandHandler[] {
+    const common = [statusCommand(status), listUsersCommand, touchCommand] as CommandHandler[];
+    if (kind === 'training') return common;
+    return [
+      ...common,
+      setupWhenReady,
+      ...trainingCommands({
+        ...storeDeps(),
+        // From Settings (US2): switch once the command's transaction has finished.
+        onTrainingOpened: (opened) => setImmediate(() => openTraining(opened.storeId)),
+      }),
+    ] as CommandHandler[];
+  }
+
+  /**
+   * Opens a store and migrates it (the full startup sequence with integrity check and snapshot is
+   * T048). Failures leave the data untouched and put the service in recovery or upgradeFailed.
+   */
+  function open(file: string, kind: 'real' | 'training'): void {
+    closeCurrent();
+    if (!existsSync(file)) return setMode('recovery', { errorName: 'StoreMissing' });
+    let db: Db;
+    try {
+      db = openStore(file);
+    } catch (e) {
+      return setMode('recovery', { errorName: (e as Error).name });
+    }
+    try {
+      migrate(db, { appVersion: config?.appVersion ?? 'unknown' });
+    } catch (e) {
+      schema = safeVersion(db);
+      db.close();
+      const failed = e instanceof MigrationError && e.code === 'MIGRATION_FAILED';
+      return setMode(failed ? 'upgradeFailed' : 'recovery', { errorName: (e as Error).name });
+    }
+    const meta = db.prepare('SELECT store_id, kind, business_name FROM store_meta').get() as
+      { store_id: string; kind: string; business_name: string } | undefined;
+    if (!meta || meta.kind !== kind) {
+      db.close();
+      return setMode('recovery', { errorName: 'StoreMetaMismatch' });
+    }
+    schema = schemaVersion(db);
+    const bus = createBus({
+      db,
+      audit: new AuditWriter(db, clock),
+      handlers: handlersFor(kind),
+      disk: { assertWritable: () => disk?.assertWritable() },
+      onInternalError: (type, opId, error) =>
+        log?.error('command failed', {
+          type,
+          opId: opId ?? null,
+          errorName: (error as Error).name,
+          stack: (error as Error).stack ?? null,
+        }),
+    });
+    current = { storeId: meta.store_id, kind, businessName: meta.business_name, db, bus };
+    if (config) disk = fileSystemDiskMonitor(config.dataDir, file, nowMs);
+    setMode(kind === 'real' ? 'ready' : 'training');
+  }
+
+  function loadActiveStore(): void {
+    if (!config) return;
+    let active: { activeStoreId: string } | null;
+    try {
+      active = readMachineConfig(config.dataDir);
+    } catch (e) {
+      closeCurrent();
+      return setMode('recovery', { errorName: (e as Error).name });
+    }
+    if (!active) {
+      closeCurrent();
+      return setMode('noStore');
+    }
+    open(realStoreFile(config.dataDir, active.activeStoreId), 'real');
+  }
+
+  function openTraining(storeId: string): void {
+    if (config) open(trainingStoreFile(config.dataDir, storeId), 'training');
+  }
+
+  /** Before a store is open only status queries, setup and training run. */
+  function dispatchWithoutStore(request: RequestEnvelope): ResponseEnvelope {
+    const opId = request.opId;
+    try {
+      switch (request.type) {
+        case 'app.status':
+          return { status: 'ok', result: status() };
+        case 'op.status':
+          return { status: 'ok', result: { known: false } };
+        case 'session.touch':
+          return { status: 'ok', result: {} };
+        case 'setup.createStore':
+        case 'setup.openTraining': {
+          if (mode !== 'noStore' || !opId) break;
+          disk?.assertWritable();
+          if (request.type === 'setup.createStore') {
+            const created = createStore(storeDeps(), opId, request.payload);
+            loadActiveStore();
+            return { opId, status: 'ok', result: created };
+          }
+          // Opening training again returns the same store, so a retry never makes a second one.
+          const opened = openTrainingStore(storeDeps());
+          openTraining(opened.storeId);
+          return { opId, status: 'ok', result: opened };
+        }
+      }
+    } catch (e) {
+      if (e instanceof Rejection)
+        return { ...(opId ? { opId } : {}), status: 'rejected', error: e.toError() };
+      throw e;
+    }
+    return reject(opId, 'NOT_ALLOWED_IN_MODE', `${request.type} is not available in ${mode} mode`);
+  }
+
+  function dispatch(raw: unknown, ctx: CallContext): ResponseEnvelope {
     const env = parseRequest(raw);
     if (!env.ok)
       return { ...(env.opId ? { opId: env.opId } : {}), status: 'rejected', error: env.error };
-    const { request } = env;
-    const hasStore = config !== null && existsSync(path.join(config.dataDir, 'machine.json'));
-    switch (request.type) {
-      case 'app.status':
-        if (hasStore)
-          return reject(
-            undefined,
-            'SERVICE_UNAVAILABLE',
-            'Opening an existing store arrives with startup (T048)',
-            true,
-          );
-        return {
-          status: 'ok',
-          result: {
-            mode: 'noStore',
-            appVersion: config?.appVersion ?? 'unknown',
-            schemaVersion: null,
-            diskState: disk?.state() ?? 'ok',
-          },
-        };
-      case 'op.status':
-        return { status: 'ok', result: { known: false } };
-      case 'session.touch':
-        return { status: 'ok', result: {} };
-      default:
-        return reject(request.opId, 'NOT_ALLOWED_IN_MODE', `${request.type} needs a store`);
+    if (!current) return dispatchWithoutStore(env.request);
+    if (!current.bus.kinds().has(env.request.type)) {
+      return reject(
+        env.request.opId,
+        'NOT_ALLOWED_IN_MODE',
+        `${env.request.type} is not available in ${mode} mode yet`,
+      );
     }
+    return current.bus.dispatch(raw, ctx);
   }
 
   function onPortMessage(port: HostPort, ctx: CallContext, data: unknown): void {
@@ -173,7 +343,7 @@ export function startServiceHost(
       );
     } else {
       try {
-        response = dispatch((data as { request?: unknown }).request);
+        response = dispatch((data as { request?: unknown }).request, ctx);
       } catch (e) {
         log?.error('command failed', {
           errorName: (e as Error).name,
@@ -202,6 +372,7 @@ export function startServiceHost(
     if (timer) clearInterval(timer);
     for (const port of ports.keys()) port.close();
     ports.clear();
+    closeCurrent();
     await releaseLock?.();
     releaseLock = null;
   }
@@ -237,6 +408,14 @@ export function startServiceHost(
   }
 
   return { stop, logFatal };
+}
+
+function safeVersion(db: Db): number | null {
+  try {
+    return schemaVersion(db);
+  } catch {
+    return null;
+  }
 }
 
 function safeUser(): string {

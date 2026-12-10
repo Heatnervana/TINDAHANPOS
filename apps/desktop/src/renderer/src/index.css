@@ -1,12 +1,29 @@
 @import 'tailwindcss';
-
-/* Placeholder tokens until DESIGN.md token values are accepted (plan: no styling churn). */
-@theme {
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-}
+@import '../styles/tokens.css';
 
 html,
 body,
 #root {
   height: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}
+
+/* DESIGN.md: a 2px teal focus ring with a 2px offset, always visible for keyboard users. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -41,6 +41,8 @@ The envelope and status semantics are in [architecture §4](../../../docs/archit
 - `auth.signIn` and `auth.unlock`: a replay returns `{ replayed: true }` with **no token**. The client must sign in again with a fresh `opId`.
 - All other commands store their full (non-secret) result.
 - `R*` = no `opId`, no `operation_result` row.
+- `operation_result.request_hash` is computed with every secret field masked (passwords, PINs, recovery codes; the list is `SECRET_PATHS` in `@tindahanpos/contracts`, and a contract test fails if a secret-looking field is missing from it). An unsalted SHA-256 of a payload holding a PIN could otherwise be brute-forced from a copied DB.
+- **Before a store exists** there is no database to hold `operation_result`. `setup.createStore` writes its row into the new store, in the same transaction as the store itself, so once the store is open a retry with the same `opId` replays from it. A refusal before that point (`VALIDATION`, `ALREADY_SET_UP`, `DISK_CRITICAL`) is not stored; a retry gets the same answer. `setup.openTraining` from the welcome screen stores no row either: it always reopens the one training store, so a retry cannot create a second one.
 The preload allow-list is exactly the set of `type` values above. Any other type is refused by the preload, and again by the service. Main brokers the MessagePort and never sees commands (research R-1).
 
 ## Envelope and service codes

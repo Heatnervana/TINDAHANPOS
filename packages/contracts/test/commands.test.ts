@@ -8,6 +8,7 @@ import {
   COMMAND_TYPES,
   COMMANDS,
   ERROR_CODES,
+  SECRET_PATHS,
   isUuidV7,
   newUuidV7,
   parseRequest,
@@ -215,5 +216,30 @@ describe('UUIDv7 after a clock correction (review fix)', () => {
     newUuidV7(Date.parse('2027-06-01T00:00:00.000Z')); // clock set a year ahead by mistake
     const after = newUuidV7(now); // clock corrected
     expect(Math.abs(msOf(after) - now)).toBeLessThan(1000);
+  });
+});
+
+describe('secret fields are declared (never hashed, logged or stored)', () => {
+  const SECRET_NAME = /^(password|secret|newPassword|newSecret|current|next|recoveryCode)$/;
+
+  function secretPaths(schema: unknown, at: string[] = []): string[][] {
+    const shape = (schema as { shape?: Record<string, unknown> }).shape;
+    if (!shape) {
+      const inner = (schema as { unwrap?: () => unknown }).unwrap?.();
+      return inner ? secretPaths(inner, at) : [];
+    }
+    return Object.entries(shape).flatMap(([k, v]) =>
+      SECRET_NAME.test(k) ? [[...at, k]] : secretPaths(v, [...at, k]),
+    );
+  }
+
+  it('lists every secret-looking payload field in SECRET_PATHS', () => {
+    for (const type of COMMAND_TYPES) {
+      const found = secretPaths(COMMANDS[type].payload)
+        .map((p) => p.join('.'))
+        .sort();
+      const declared = (SECRET_PATHS[type] ?? []).map((p) => p.join('.')).sort();
+      expect([type, declared]).toEqual([type, found]);
+    }
   });
 });

@@ -1,11 +1,18 @@
 # Handoff: current state
 
-**Updated**: 2026-12-10 · **Phase**: S1 in progress. Phase 1 (setup) and **Phase 2 (foundation, T011–T025) done**; Phase 3 (US1 setup) next.
+**Updated**: 2026-12-10 · **Phase**: S1 in progress. Phases 1–2 done; **Phase 3 (US1 setup, T026–T033) done in the dev build**; Phase 4 (US2 accounts) next.
 
 ## Current task
-Phase 2 is done, and its checkpoint is met: the window reaches the utilityProcess service through `app.status` ([evidence](../specs/001-store-foundation/evidence/phase2.md)).
+Phase 3 (US1) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)): first-run setup with the R-4 pending folder → atomic rename → machine.json, the recovery code shown once, the training store with its banner and demo accounts, app.status modes, and restart to the sign-in list. 147 unit tests, 8 e2e and the setup fault harness (140 kills) pass.
 
-**Next:** Phase 3 / US1. Write the tests first (T026–T029), then T030 `setup.createStore`, T031 training, T032 full `app.status` and T033 screens.
+**Next:** Phase 4 / US2 (accounts and sessions), tests first (T035–T038).
+
+**Open items from Phase 3:**
+1. **AC-102 "the owner is signed in" is only partly met**: sessions arrive with US2. US2's renderer work must sign the owner in straight after setup, and the sign-in screen must become usable.
+2. T027a (user-create fault test) belongs with US2's `user.create`. T027b and T034 need the ENV-A VMs.
+3. The US1 checkpoint is not marked met until 1 and 2 are done.
+4. A CSS comment bug silently dropped all design tokens; the build only warned. Consider failing the build on CSS warnings.
+5. The setup screens have not had an Impeccable review yet (checked by eye at 1366×768).
 
 **Open items found in Phase 2 (no task yet):**
 1. ADR-0001 amendment 4: a sha256 manifest of unpacked `.node` files, checked before `require`. It needs a task (change control), for example under the packaging work.
@@ -58,7 +65,8 @@ Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-reco
 | Fiscal validation | Research only (FIS-01…30 candidates; 14 open items marked for qualified review) | Qualified review of `docs/research/ph-fiscal-research.md` § open items |
 | Spikes SPK-01, 05, 15 (gate G-A) | **Passed on the dev PC 2026-12-10** with 5 design amendments (ADR-0001 § Amendments; evidence in `specs/001-store-foundation/evidence/`) | Per-machine install done and passed (2026-12-10). Repeat on clean Win 10/11 VMs; then T004 accepts the ADR-0001 core stack. The spike is still installed: remove it with Apps & features → "TindahanPOS Spike" |
 | Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Elevated install of `apps/desktop/release/TindahanPOS-Setup-0.1.0.exe` (needs the owner's UAC OK), then check the `%PROGRAMDATA%\TindahanPOS` ACL and keep-on-uninstall |
-| Phase 2 foundation (T011–T025) | **Done 2026-12-10**: 97 unit/integration tests and 5 e2e pass (after the review fixes); `npm run verify` exit 0 ([evidence](../specs/001-store-foundation/evidence/phase2.md)) | Phase 3 (US1): T026–T029 tests first |
+| Phase 2 foundation (T011–T025) | **Done 2026-12-10**: 97 unit/integration tests and 5 e2e pass (after the review fixes); `npm run verify` exit 0 ([evidence](../specs/001-store-foundation/evidence/phase2.md)) | – |
+| Phase 3 US1 (T026–T033) | **Done in the dev build 2026-12-10**: 147 tests, 8 e2e, `npm run fault` 8 passed ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)) | T034/T027b on ENV-A; owner sign-in after setup with US2 |
 | Other spikes | Planned, not run | SPK-03 (T076) next; printing spikes before S2 |
 | Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |
 | Impeccable engine binary | Git-ignored (25 MB) | After a fresh clone, restore it per tooling §7 |
@@ -71,7 +79,7 @@ Outside the project: `C:\Users\Stat\src\pos-tooling-refs\` (reference clones). A
 ## Evidence
 - Tool hashes and smoke results: tooling §8–9. Research: `docs/research/`.
 - Spikes: `specs/001-store-foundation/evidence/spk-*.md`.
-- Phase 1: `evidence/setup.md`. Phase 2: `evidence/phase2.md`.
+- Phase 1: `evidence/setup.md`. Phase 2: `evidence/phase2.md`. Phase 3: `evidence/us1-setup.md`.
 
 ## Next session prompt
-> Read docs/handoff.md and specs/001-store-foundation/evidence/phase2.md. Start Phase 3 (US1) of specs/001-store-foundation/tasks.md: write the failing tests T026, T028 and T029 first (T027 fault tests must not rely on SQLite locks between Node child processes), then implement T030–T033. Run `npm run verify` and `npm run e2e`, record the evidence, tick the tasks and commit locally.
+> Read docs/handoff.md and specs/001-store-foundation/evidence/us1-setup.md. Start Phase 4 (US2) of specs/001-store-foundation/tasks.md: write the failing tests T035–T038 first (plus T027a with `user.create`), then implement. Sessions must give the host's `CallContext.actor`, and the owner must be signed in straight after setup (AC-102). Run `npm run verify`, `npm run e2e` and `npm run fault`, record the evidence, tick the tasks and commit locally.

@@ -2,3 +2,4 @@
 export { canonicalJson, type JsonValue } from './canonical.ts';
 export { systemClock } from './system-clock.ts';
 export { MANILA_OFFSET_MS, manilaBusinessDate, manilaBusinessTime, type Clock } from './time.ts';
+export { exportFileName, TRAINING_FILE_PREFIX, type StoreKind } from './files.ts';

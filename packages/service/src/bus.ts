@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import {
   describeIssues,
+  maskSecrets,
   parseEnvelope,
   type CommandError,
   type CommandKind,
@@ -22,6 +23,8 @@ import { Rejection } from './rejection.ts';
 /** Who sent the request (main process fills this in; the renderer cannot). */
 export interface CallContext {
   webContentsId: number;
+  /** The signed-in user behind this request. Sessions arrive with US2; until then always absent. */
+  actor?: { userId: string; role: 'owner' | 'manager' | 'cashier' };
 }
 
 export interface HandlerArgs<P> {
@@ -75,9 +78,13 @@ interface StoredRow {
   result_json: string;
 }
 
+/**
+ * Identifies a request for idempotency. Secret fields are masked first: an unsalted fast hash of a
+ * payload holding a password or PIN would let anyone with the DB file brute-force the secret.
+ */
 export function requestHash(type: string, payload: unknown): string {
   return createHash('sha256')
-    .update(canonicalJson({ type, v: 1, payload: payload as never }))
+    .update(canonicalJson({ type, v: 1, payload: maskSecrets(type, payload) as never }))
     .digest('hex');
 }
 
