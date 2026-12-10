@@ -1,0 +1,66 @@
+# Handoff: current state
+
+**Updated**: 2026-12-10 · **Phase**: S0 (tooling + planning) complete and awaiting owner review · **No application code exists. Do not start implementation.**
+
+## Current task
+Owner review of the planning package. Next: resolve the decisions below → accept or amend ADR-0001…0005 and DESIGN.md → run the blocking spikes (tasks T001–T004) → `/speckit-implement` for S1 only after the plan is approved.
+
+## Read first (in this order)
+1. [CLAUDE.md](../CLAUDE.md)
+2. [specs/001-store-foundation/spec.md](../specs/001-store-foundation/spec.md) → [plan.md](../specs/001-store-foundation/plan.md) → [tasks.md](../specs/001-store-foundation/tasks.md)
+3. [product-plan.md](product-plan.md) §2 (requirement register) and §6 (slices)
+4. [architecture.md](architecture.md), [adr/](adr/)
+5. [tooling.md](tooling.md) §9 (what still needs verifying)
+
+## Decisions made in this session
+- Spec Kit 1.4.9 is kept (1.5.0 not adopted); the Claude integration is the default; Codex is kept.
+- ECC v2.2.3 and Ponytail v5.3.3 are installed as **copied skill files**, because their installers overreach (tooling §4–5). `security-review` → `ecc-security-review`.
+- Hallmark @04977e15 and Impeccable 4.13.2 (engine 0.1.36) are installed project-scoped with **no hooks**. One DESIGN.md (proposed): theme Ink, Windows system face, ink shell bar.
+- The stack is proposed as Electron 45 / React 19 / TS 7 / Tailwind 4 / better-sqlite3 13 (prebuild, **no rebuild**) / electron-builder 26 NSIS per-machine. Data goes in `%PROGRAMDATA%\TindahanPOS` (ADR-0001, 0003).
+- The first full spec is **S1 Store Foundation** (install, setup, accounts, override, audit, upgrades, backup-now, diagnostics). S2 (first cash sale) waits for fiscal decisions.
+- Fiscal findings changed S1: the training store is gated by `store_meta.fiscal_status` (FIS-13). **In-app deletion of a real store was removed from S1** (constitution II and FIS-22; moved to S5 as OD-105).
+- Spike gates G-A…G-D are defined once, in `specs/001-store-foundation/plan.md § Spike gates`.
+
+## Owner decision 2026-12-10
+The fiscal workstream (BIR accreditation, pilot tax profile, practitioner review) is **paused; build the product first**. Development of S1 is unaffected. From S2 on, fiscal behavior is built as **configurable** (VAT/non-VAT, invoice fields, numbering) using the research candidates, and stays marked unvalidated. Release gate REL-15 still applies before any real customer trading.
+
+## Other owner answers 2026-12-10
+Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-recorded GCash/Maya with a reference. Negative stock is allowed with a warning. Cashiers sign in by tapping their name and entering a 4–6 digit PIN. Spikes run first, on this Windows 10 dev PC, and are repeated on clean VMs later.
+
+## Decisions (recommendation first; ✅ = answered)
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | ~~**BIR software accreditation**~~ **DEFERRED by owner 2026-12-10: build the product first.** (UD-02): the vendor must hold a per-version accreditation, and the merchant's PTU/MIN is applied for via the supplier's eAccReg account | Commit to accreditation as a pilot prerequisite. Engage a PH tax practitioner now |
+| D2 | ~~Pilot merchant tax profile (UD-01)~~ **DEFERRED by owner 2026-12-10** | Prefer a **non-VAT** pilot merchant. Have the practitioner confirm which e-invoicing wave (if any) applies to it |
+| D3 | Pack→piece selling (UD-03) | ✅ **Answered 2026-12-10: included in the first usable version** |
+| D4 | Statutory discounts (UD-07) | ✅ **Answered: senior/PWD discounts included.** Rules use the research candidates (FIS-17/18), marked unvalidated |
+| D5 | Customer credit/utang (UD-04) | ✅ **Answered: deferred** (not selected for the first version) |
+| D6 | Pilot hardware (UD-08) | ✅ **Answered: none yet, use the recommendation.** Buy before S2 printing work: one 80 mm ESC/POS USB printer with a drawer port (e.g. Xprinter XP-80 series), one 58 mm (e.g. Xprinter XP-58), one USB HID barcode scanner with Enter suffix, one cash drawer (RJ11 to the printer) |
+| D7 | Code signing (UD-09) | Budget an OV certificate on a cloud HSM. Azure Artifact Signing is not available to PH publishers |
+| D8 | Windows 10 support | ✅ **Answered: Windows 10 22H2 and Windows 11 both supported** (ENV-A10 added) |
+| D9 | DESIGN.md direction | ✅ **Answered: light and plain accepted in principle.** Token values reviewed on the first checkout screen |
+| D10 | Training store default | Keep it, unavailable after fiscal activation, with activation deleting training data (pending OD-104) |
+| D12 | Weighed goods (UD-05), expiry/lot (UD-06), team (UD-10) | ✅ **Answered:** weighed goods included (decimal quantity); expiry/lot deferred; one developer + Claude, no target date |
+| D11 | Git | ✅ **Answered: commit locally** (planning baseline, then each finished task). No remote |
+
+## Pending / blocked
+| Item | Status | Exact resume action |
+|---|---|---|
+| Skill command discovery | **Not verified**: the skills were installed mid-session | Open a new Claude Code session in this folder, type `/`, and check the list in tooling §9. Confirm that `/security-review` is still the built-in. Run `/context` and record the numbers in tooling §10 |
+| Hallmark render checks | Blocked: no Chrome, and Edge launch failed | Install Chrome, or add puppeteer-core as a devDependency with `HALLMARK_PUPPETEER` when UI work starts |
+| PowerShell 7 | Recommended (Spec Kit ≥ 1.6 will require it) | `winget install Microsoft.PowerShell` (owner action) |
+| Fiscal validation | Research only (FIS-01…30 candidates; 14 open items marked for qualified review) | Qualified review of `docs/research/ph-fiscal-research.md` § open items |
+| Spikes SPK-01…16 | Planned, not run | Start with tasks T001–T003 on a clean Win11 VM |
+| Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |
+| Impeccable engine binary | Git-ignored (25 MB) | After a fresh clone, restore it per tooling §7 |
+
+## Changed files (this session)
+New: `CLAUDE.md`, `PRODUCT.md`, `DESIGN.md`, `.gitignore`, `.impeccable/config.json`, `.claude/skills/*` (16), `.claude/agents/impeccable-*` (5), `.claude/licenses/*`, `docs/**`, `specs/001-store-foundation/**`, `.specify/integrations/claude.manifest.json`.
+Modified: `.specify/integration.json`, `.specify/init-options.json`, `.specify/.gitignore`, and the Spec Kit shared templates/scripts (invocation syntax only). The baseline is staged in git (not committed), so `git diff` shows the Spec Kit changes.
+Outside the project: `C:\Users\Stat\src\pos-tooling-refs\` (reference clones). A transient `~/.claude/ecc/state.db` was created by a research trial and then deleted; this was verified.
+
+## Evidence
+Tool hashes and smoke results: tooling §8–9. Research: `docs/research/`. No test evidence exists yet: there is no code.
+
+## Next session prompt
+> Read docs/handoff.md. Verify skill discovery (tooling §9) and record `/context`. Apply my answers to D1–D11. Then run Phase 0 of specs/001-store-foundation/tasks.md (SPK-01, SPK-05, SPK-15) as throwaway spikes under `spikes/`, record the evidence, and update ADR-0001. Do not write production code until I approve plan.md.

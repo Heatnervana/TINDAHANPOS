@@ -1,0 +1,9 @@
+{
+  "telemetry": false,
+  "updateCheck": false,
+  "hook": {
+    "enabled": false,
+    "quiet": true,
+    "limits": { "maxFindings": 5, "maxChars": 8000 }
+  }
+}

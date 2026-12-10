@@ -1,0 +1,38 @@
+# --- Project ---
+node_modules/
+dist/
+out/
+release/
+*.log
+.env
+.env.*
+!.env.example
+# Synthetic/test data outputs and spike scratch
+spikes/**/out/
+tools/fixtures/out/
+
+# --- Impeccable engine binary (25 MB, sha256 c6165ba0…; restore per docs/tooling.md §7) ---
+.claude/skills/impeccable/scripts/bin/
+# impeccable-ignore-start (from the Impeccable README)
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
+**/.impeccable/hook.pending.json
+**/.impeccable/*.png
+**/.impeccable/review/
+**/.impeccable/questions/
+**/.impeccable/live/server.json
+**/.impeccable/live/sessions/
+**/.impeccable/live/previews/
+**/.impeccable/live/annotations/
+**/.impeccable/live/cache/
+**/.impeccable/live/manual-edit-apply-transaction.json
+**/.impeccable/live/manual-edit-events.jsonl
+**/.impeccable/live/manual-edit-evidence/
+**/.impeccable/live/pending-manual-edits.json
+**/.impeccable/live/deferred-svelte-component-accepts.json
+**/.impeccable/live/*.png
+# impeccable-ignore-end
+
+# --- Hallmark run state ---
+.hallmark/salt
+.hallmark/preflight.json

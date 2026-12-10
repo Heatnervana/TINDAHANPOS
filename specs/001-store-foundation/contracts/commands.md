@@ -1,0 +1,52 @@
+# Command contract: 001 Store Foundation
+
+The envelope and status semantics are in [architecture §4](../../../docs/architecture.md#4-command-contract). Schemas will live in `packages/contracts` (zod); this file is the reviewed source they must match. `W` = write command (requires `opId`, idempotent). `R` = read-only query.
+
+| Command | Kind | Roles (see spec matrix) | Payload | Result | Rejection codes | Spec |
+|---|---|---|---|---|---|---|
+| `app.status` | R | none (pre-auth) | – | `{ mode: noStore\|ready\|training\|recovery\|upgradeFailed, store?, appVersion, schemaVersion, diskState }` | – | US1, US6 |
+| `setup.createStore` | W | none, allowed only in `noStore` | `{ business: {name,address,tin?}, register: {name,number}, owner: {displayName,username,password} }` | `{ storeId, recoveryCode }` (code shown once; the replay result omits it and returns `recoveryCodeShown: true`) | `VALIDATION`, `ALREADY_SET_UP`, `DISK_CRITICAL` | AC-102/103 |
+| `setup.openTraining` | W | none on the welcome screen; owner/manager from Settings; only while the real store's `fiscal_status = not_activated` | `{}` | `{ storeId, demoAccounts[] }` | `TRAINING_UNAVAILABLE` | AC-104 |
+| `training.reset` | W | owner, manager of the real store; `fiscal_status = not_activated` | `{ storeId }` | `{}` | `PERMISSION_DENIED`, `NOT_TRAINING`, `TRAINING_UNAVAILABLE` | AC-104 |
+| `auth.listUsers` | R | none (sign-in screen) | – | `[{ userId, displayName, role, secretKind }]` (active only) | – | US2 |
+| `auth.signIn` | W | – | `{ userId, secret }` | `{ session, user, permissions[] }` | `BAD_CREDENTIALS`, `LOCKED_OUT{retryAfterSec}` | AC-204 |
+| `auth.lock` | W | any session | – | `{}` | – | AC-203 |
+| `auth.unlock` | W | locked session's user, or another user (= switch) | `{ userId, secret }` | `{ session }` | `BAD_CREDENTIALS`, `LOCKED_OUT` | AC-203 |
+| `auth.signOut` | W | any session | – | `{}` | – | |
+| `auth.changeOwnSecret` | W | any session | `{ current, next }` | `{}` | `BAD_CREDENTIALS`, `VALIDATION` | matrix |
+| `auth.recoverOwner` | W | none | `{ recoveryCode, newPassword }` | `{ newRecoveryCode }` | `BAD_RECOVERY_CODE`, `LOCKED_OUT` | US5 |
+| `user.create` | W | owner | `{ displayName, username, role, secret }` | `{ userId }` | `PERMISSION_DENIED`, `VALIDATION`, `USERNAME_TAKEN` | AC-201/202 |
+| `user.update` | W | owner | `{ userId, displayName?, role? }` | `{}` | `PERMISSION_DENIED`, `LAST_OWNER` | AC-206 |
+| `user.setActive` | W | owner | `{ userId, active }` | `{}` | `PERMISSION_DENIED`, `LAST_OWNER` | AC-205/206 |
+| `user.resetSecret` | W | owner (any); manager (cashier PIN only) | `{ userId, newSecret }` | `{}` | `PERMISSION_DENIED`, `VALIDATION` | AC-205 |
+| `override.request` | W | any session | `{ operation, target, requestHash, approver: {userId, secret}, reason }` | `{ approvalId, expiresUtc }` | `BAD_CREDENTIALS`, `APPROVER_NOT_PERMITTED`, `SELF_APPROVAL`, `VALIDATION` | US3 |
+| `settings.update` | W | owner (business, register, idle lock); manager (idle lock only); cashier with `approvalId` (idle lock only) | `{ business?: {name,tradeName?,address,tin?,branchCode?,rdoCode?}, register?: {name,number}, idleLockMinutes?, approvalId? }` | `{}` | `PERMISSION_DENIED`, `VALIDATION`, `APPROVAL_INVALID\|EXPIRED\|USED` | matrix, AC-301/303 |
+| `audit.query` | R | owner, manager; cashier with `approvalId` | `{ from?, to?, userId?, events?[], page, approvalId? }` | `{ entries[], nextPage? }` | `PERMISSION_DENIED`, `APPROVAL_INVALID\|EXPIRED` | AC-401, AC-301. A cashier's approval covers **one filter**, and paging through it within 60 s of approval; it is consumed by `approval_id`, with no `opId` needed |
+| `audit.export` | W | owner, manager | `{ filter, destinationPath }` | `{ path, count }` | `PERMISSION_DENIED`, `DEST_UNWRITABLE` | AC-404 |
+| `audit.verifyChain` | W | owner, manager | – | `{ ok, firstBadSeq? }` | `PERMISSION_DENIED` (writes `integrity.ok` / `audit.chain_failed`) | AC-403 |
+| `backup.now` | W | owner, manager | `{ destinationDir }` | `{ path, sizeBytes, verified: true }` | `PERMISSION_DENIED`, `DEST_UNWRITABLE`, `DEST_FULL`, `VERIFY_FAILED` | US7 |
+| `diag.summary` | R | owner, manager; in recovery mode anyone at the PC | – | FR-050 fields | – | US8 |
+| `diag.exportBundle` | W | owner, manager; in recovery mode anyone at the PC (recorded in `machine-audit.log`) | `{ destinationDir }` | `{ path }` | `DEST_UNWRITABLE` | AC-801/802 |
+| `training.delete` | W | owner, manager of the real store; `fiscal_status = not_activated` | `{ storeId }` | `{}` | `PERMISSION_DENIED`, `NOT_TRAINING`, `TRAINING_UNAVAILABLE` | AC-104 |
+| `auth.reissueRecoveryCode` | W | owner + password re-auth | `{ password }` | `{ recoveryCode }` (shown once; never stored in `operation_result`) | `BAD_CREDENTIALS` | AC-504 |
+| `session.touch` | R* | any session | – | `{}` | – (not audited; throttled to at most 1 per 15 s; resets the idle timer, research R-6) | AC-203 |
+| `override.cancel` | W | any session | `{ operation, target }` | `{}` | – (audits `override.cancelled`) | AC-302 |
+| `op.status` | R | session of the original actor | `{ opId }` | `{ known: false }` or the stored response | – | arch §6 |
+
+**No command exists** to update or delete audit entries (AC-402), or to delete a real store (AC-608 moved to S5).
+
+## Idempotency result redaction (`operation_result.result_json`)
+- Secrets are **never** stored: session tokens, recovery codes and passwords.
+- `setup.createStore`, `auth.recoverOwner` and `auth.reissueRecoveryCode`: a replay returns `{ replayed: true, recoveryCodeShown: true }`. If the client never displayed the code, the owner uses `auth.reissueRecoveryCode` after signing in.
+- `auth.signIn` and `auth.unlock`: a replay returns `{ replayed: true }` with **no token**. The client must sign in again with a fresh `opId`.
+- All other commands store their full (non-secret) result.
+- `R*` = no `opId`, no `operation_result` row.
+The preload allow-list is exactly the set of `type` values above. Any other type is refused in the main process before it reaches the service.
+
+## Events (service → renderer)
+`session.locked` (idle), `session.ended{reason}`, `disk.state{ok|warning|critical}`, `audit.integrityFailure`, `job.progress{kind,pct}`.
+
+## Audit event codes (FR-030)
+`store.created`, `training.opened`, `training.reset`, `auth.signin`, `auth.signin_failed`, `auth.locked_out`, `session.locked`, `session.unlocked`, `session.ended`, `auth.recovery_used`, `auth.recovery_failed`, `user.created`, `user.updated`, `user.activated`, `user.deactivated`, `user.secret_reset`, `user.secret_changed`, `permission.denied`, `override.approved`, `override.denied`, `override.cancelled`, `override.used`, `settings.changed`, `schema.upgraded`, `schema.upgrade_failed`, `integrity.ok`, `integrity.failed`, `audit.chain_failed`, `audit.exported`, `backup.created`, `backup.failed`, `diag.bundle_exported`, `recovery_mode.entered`, `clock.anomaly`, `service.restarted`, `auth.signout`, `auth.recovery_reissued`, `training.deleted`, `register.updated`.
+
+`integrity.failed` = SQLite `integrity_check` failure; `audit.chain_failed` = hash-chain mismatch (AC-403). In recovery mode, events go to `machine-audit.log` with the same codes. Task T057a asserts that this list and FR-030 match.
