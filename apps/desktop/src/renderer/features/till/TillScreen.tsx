@@ -10,7 +10,7 @@ import {
   type PricingSettings,
   type Settlement,
 } from '@tindahanpos/domain';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { errorText, Intent, query, type Outcome, type SignedIn } from '../../lib/pos.ts';
 import { Button, Message } from '../../ui/controls.tsx';
 import { CloseShift, OpenShift, sinceText, type CurrentShift } from '../shift/ShiftPanel.tsx';
@@ -148,8 +148,10 @@ export function TillScreen({ me, storeName }: { me: SignedIn; storeName: string 
     }
   };
 
-  // F9 pays, F8 opens the discount (keyboard-only selling, FR-061).
-  useEffect(() => {
+  // F9 pays, F8 opens the discount (keyboard-only selling, FR-061). A layout effect: the listener
+  // sees the new cart before anything can see it on screen. With useEffect, F8 pressed just after a
+  // scan could reach the old listener, with an empty cart, and do nothing (flaky s2-scpwd e2e).
+  useLayoutEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (mode.kind !== 'cart' || load.kind !== 'ready' || load.pending || !load.shift?.mine)
         return;
