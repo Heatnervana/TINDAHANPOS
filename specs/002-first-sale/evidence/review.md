@@ -5,7 +5,7 @@ Date: 2026-12-11 · Dev PC · Synthetic data only.
 ## How
 One workflow (`s2-code-review`, 8 agents). Four read-only reviewers each looked at the uncommitted S2 code through one lens: money and the sale transaction; printing; permissions, privacy and catalog; the renderer. A separate skeptic per lens then tried to refute each finding against the code, the contracts and the spec. 15 findings: **11 confirmed** (9 distinct problems; two were found by two lenses), **4 rejected**. Every confirmed problem was fixed, and so was one of the rejected ones (S2-R3 below).
 
-The earlier spec review (`review-s2-spec`, before the plan) found 14 spec defects and confirmed 12. They were written into spec.md before planning (gross − VAT removed − discount = net, cash received/applied/change, the `printing` state, the refused-retry opId rule, and others).
+The earlier spec review (`review-s2-spec`, before the plan) found 16 spec defects and confirmed 14. They were written into spec.md before planning (gross − VAT removed − discount = net, cash received/applied/change, the `printing` state, the refused-retry opId rule, and others).
 
 ## Confirmed and fixed
 | ID | Sev. | Finding | Fix | Test (first run red unless noted) |
@@ -25,7 +25,7 @@ Also changed while fixing (no finding): the remaining money text built with floa
 ## Rejected (by the skeptics), with what was done
 | Finding | Why rejected | Done |
 |---|---|---|
-| "Continues past midnight" counts sale dates, not clock time | FR-050 defines it that way ("a shift with sales on more than one date"). | Nothing. A spec question for the owner: should a shift that only *opened* before midnight be marked too? |
+| "Continues past midnight" counts sale dates, not clock time | FR-050 defines it that way ("a shift with sales on more than one date"). | The owner decided on 2026-12-11 to mark it too: FR-050 changed, T049 done (us6-day.md). |
 | Day summary hides the VAT rows by today's setting | A spec gap, not a violation. | **Fixed anyway** (S2-R3): VAT rows show when the day's stored VAT figures are non-zero, so the shown figures add up. `day-summary.test.ts` (red first). |
 | Failures before any byte is sent are recorded as `unknown` | `unknown` is the cautious outcome FR-030 allows; it never duplicates an original. | Nothing. Revisit with real devices (UD-08). |
 | PRICE_CHANGED (renderer lens duplicate) | Unreachable on one window in R1. | Fixed through S2-M2. |

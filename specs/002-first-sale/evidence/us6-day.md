@@ -13,3 +13,6 @@ Date: 2026-12-11 · Dev PC · Synthetic data only.
 | e2e `s2-first-sale.spec.ts` (T042) | **passed**: 1 sale, net ₱249.00, net cash ₱149.00, GCash ₱100.00 |
 
 Not done: AC-604 (training store summary) in a test.
+
+## T049 change (owner decision 2026-12-11)
+"Continues past midnight" now also marks a shift that was still open after midnight of its opening date (closed later, or still open), even with no sale on the later date. `day-summary.test.ts`: the new test was **red** (`expected false to be true`), then **6 passed**. One run of the unchanged VAT-rows test took 95 s and failed under machine load; it passed on the next run (19 s for the file).

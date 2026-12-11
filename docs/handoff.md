@@ -1,6 +1,6 @@
 # Handoff: current state
 
-**Updated**: 2026-12-11 · **Phase**: S1 phases 1–10 done in the dev build (Phase 11 polish and the ENV-A/VM tasks open). **S2 "First sale" is built as a working prototype** in the dev build (`specs/002-first-sale/`). **The owner has not reviewed the S2 spec, plan or tasks.** They were written and built in one go because the owner asked to "just continue until we have a prototype" and "keep going". The fiscal parts are configurable and unvalidated (UD-01/UD-02 deferred by the owner: "build first"). Nothing claims BIR compliance.
+**Updated**: 2026-12-11 · **Phase**: S1 phases 1–10 done in the dev build (Phase 11 polish and the ENV-A/VM tasks open). **S2 "First sale" is a working prototype in the dev build** (`specs/002-first-sale/`), **accepted by the owner as the S2 baseline on 2026-12-11** (after it was built). The fiscal parts stay configurable and unvalidated (UD-02 deferred: "build first"); nothing claims BIR compliance.
 
 ## S2 First sale: state (2026-12-11)
 - **What works** (real app, preview printer):
@@ -16,21 +16,29 @@
   ```
   Then follow [quickstart.md](../specs/002-first-sale/quickstart.md). Receipts are written to `<data>\receipts\<store>\<date>\`.
 - **Evidence**: [specs/002-first-sale/evidence/](../specs/002-first-sale/evidence/README.md): one file per story, polish.md and review.md. The README records honestly which tests were written test-first and which after the code.
-- **Review**: the spec review confirmed 12 of 14 spec defects, all written into the spec. The code review confirmed 11 of 15 findings (9 distinct), all fixed with tests; 2 were high. Details in [review.md](../specs/002-first-sale/evidence/review.md).
+- **Review**: the spec review confirmed 14 of 16 spec defects, all written into the spec. The code review confirmed 11 of 15 findings (9 distinct), all fixed with tests; 2 were high. Details in [review.md](../specs/002-first-sale/evidence/review.md).
 - **Checks** (2026-12-11, after the review fixes):
   - `npm run verify`: 581 passed, 3 todo.
   - `npm run e2e`: 25 passed, plus the senior/PWD e2e (T038) run on its own.
   - `npm run fault`: 38 passed (867 s).
   - Dev-PC timings with 5,000 products: lookup p95 4 ms, `sale.complete` p95 21 ms.
-- **Tasks**: all 48 ticked with evidence (several were written after the code; see the evidence README).
+- **Tasks**: all 49 ticked with evidence (T049 is the owner's midnight change; several tests were written after the code, see the evidence README).
 
-**Open items from S2 (for the owner):**
-1. **Review the S2 spec, plan and tasks.** Open decisions: OD-201 (senior/PWD computation details), OD-202 (ID printed in full on the receipt), OD-203 (cashier closes own shift without a manager: built as yes), OD-204 (carts are not kept across a crash).
-2. No receipt printer has been tested (G-C, UD-08). The Windows raw path is tested up to the bytes and exit codes. Failures before any byte is sent are recorded as `unknown` (rejected review finding); revisit with devices.
-3. "Continues past midnight" follows FR-050's wording (sales on two dates). Should a shift that merely opened before midnight be marked too?
-4. Timing at the minimum PC (ENV-B, SC-002/SC-003) and 100 power cuts (SC-004, ENV-A VM) are still to do.
-5. Not covered by an automated test: the reprint-intent fix and the scan-queue hold (both renderer-only). The renderer has no React test library; adding one needs the owner's OK.
-6. The S2 matrix and other store-building tests made the service suite slower. Its timeout is now 20 s (`vitest.config.ts`).
+**Owner decisions 2026-12-11** (recorded in the spec's Open Decisions and Change log):
+- S2 spec, plan and tasks accepted as the baseline.
+- UD-01: keep the non-VAT default.
+- OD-201: senior/PWD math kept as built until a qualified review; no 5% basic-necessities discount yet.
+- OD-202: ID printed in full on the receipt.
+- OD-203: a cashier may close their own shift.
+- OD-204: unsent carts are not kept across a crash.
+- "Continues past midnight" also marks a shift still open after midnight (FR-050 changed; T049 done).
+
+**Open items from S2:**
+1. No receipt printer has been tested (G-C, UD-08). The Windows raw path is tested up to the bytes and exit codes. Failures before any byte is sent are recorded as `unknown` (a rejected review finding); revisit with devices.
+2. A qualified PH tax review is still needed before any real trading (REL-15): senior/PWD rules, VAT figures, invoice format (UD-02).
+3. Timing at the minimum PC (ENV-B, SC-002/SC-003) and 100 power cuts (SC-004, ENV-A VM) are still to do.
+4. Not covered by an automated test: the reprint-intent fix and the scan-queue hold (both renderer-only). The renderer has no React test library; adding one needs the owner's OK.
+5. The service suite is slower; its timeout is now 20 s (`vitest.config.ts`).
 
 ## S1: last session before S2
 Phases 6–10 were built on 2026-12-11 without stopping between them, as the owner asked:

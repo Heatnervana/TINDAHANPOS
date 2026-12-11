@@ -142,6 +142,33 @@ describe('day.summary (FR-050)', () => {
     expect(d1.shifts).toEqual([]);
   });
 
+  it('marks a shift that ran past midnight even when all its sales were after it (owner decision 2026-12-11)', () => {
+    // Opened 23:56 Manila on D; no sale before midnight.
+    const s = salesStore({ startUtc: '2026-12-10T15:56:00.000Z' });
+    s.addCatalog();
+    const { shiftId } = s.ok<{ shiftId: string }>(
+      s.as('cashier').w('shift.open', { float: 50000 }),
+    );
+    s.fx.clock.advance(4 * 60_000); // 00:00 on D+1
+    const day = () =>
+      s.ok<Summary>(s.as('manager').r('day.summary', { businessDate: '2026-12-10' })).shifts[0]!;
+    // Still open after midnight, no sales: marked.
+    expect(day().continuesPastMidnight).toBe(true);
+    cashSale(s, shiftId, 2, 3000); // 30.00 on D+1 only
+    s.ok(s.as('cashier').w('shift.close', { shiftId, counted: 53000 }));
+    expect(day()).toMatchObject({ netCash: 3000, continuesPastMidnight: true });
+  });
+
+  it('does not mark a shift opened and closed on the same day', () => {
+    const s = salesStore({ startUtc: '2026-12-10T02:00:00.000Z' });
+    s.addCatalog();
+    const { shiftId } = s.ok<{ shiftId: string }>(s.as('cashier').w('shift.open', { float: 0 }));
+    cashSale(s, shiftId, 1, 1500);
+    s.ok(s.as('cashier').w('shift.close', { shiftId, counted: 1500 }));
+    const d = s.ok<Summary>(s.as('manager').r('day.summary', { businessDate: '2026-12-10' }));
+    expect(d.shifts[0]!.continuesPastMidnight).toBe(false);
+  });
+
   it('is refused and audited for a cashier (AC-603)', () => {
     const s = salesStore();
     expect(s.as('cashier').r('day.summary', { businessDate: '2026-12-10' })).toMatchObject({

@@ -2,7 +2,7 @@
 
 Date: 2026-12-11 · Machine: owner's dev PC (Windows 10 Pro 19045, Node 24, npm 11) · Data: synthetic only.
 
-**Review status.** The owner has not reviewed the S2 spec, plan or tasks. They asked to keep going until a prototype exists (“just continue until we have a prototype”, “keep going”). The fiscal parts stay configurable and unvalidated: UD-01 and UD-02 were deferred by the owner (“build first”). Nothing here claims BIR compliance.
+**Review status.** The S2 spec, plan and tasks were built before the owner reviewed them, because the owner asked to keep going until a prototype exists (“just continue until we have a prototype”, “keep going”). After the prototype, on 2026-12-11, the owner went through the open decisions and **accepted S2 as the baseline** (spec Change log). The fiscal parts stay configurable and unvalidated (UD-02 deferred: “build first”). Nothing here claims BIR compliance.
 
 ## Setup (T001, T002)
 - No new dependency. fast-check was not added; generated tests use the seeded PRNG `seededRandom` (mulberry32) in `packages/domain/src/money.ts`.

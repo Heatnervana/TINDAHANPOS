@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `/specs/002-first-sale/spec.md`
 
-**Status**: Draft, **not reviewed by the owner**. The owner asked to keep building until there is a working prototype, so implementation goes ahead on this plan. The owner should review it, its [Open Decisions](spec.md#open-decisions) and the fiscal defaults before any pilot. The fiscal parts are configurable and unvalidated (UD-01/UD-02 deferred, "build first").
+**Status**: **Accepted by the owner as the S2 baseline on 2026-12-11**, with the decisions in the spec's [Open Decisions](spec.md#open-decisions) and [Change log](spec.md#change-log). It was built before that review, at the owner's request. The fiscal parts stay configurable and unvalidated; acceptance is not a fiscal review.
 
 ## Summary
 

@@ -2,12 +2,13 @@
 // stored per-sale values for sales completed on the Manila business date; shifts are listed on the
 // date they opened and cover the whole shift.
 import { COMMANDS } from '@tindahanpos/contracts';
+import { manilaBusinessDate, type Clock } from '@tindahanpos/domain';
 import { authorize } from '../auth/credentials.ts';
 import { defineCommand } from '../bus.ts';
 import { readSalesSettings } from './sales-settings.ts';
 import { shiftNetCash } from './shift.ts';
 
-export function daySummaryCommands() {
+export function daySummaryCommands(clock: Clock) {
   return [
     defineCommand({
       type: 'day.summary',
@@ -50,7 +51,8 @@ export function daySummaryCommands() {
           .prepare(
             `SELECT sh.shift_id, u.display_name, sh.opened_utc, sh.closed_utc, sh.opening_float,
                sh.expected, sh.counted, sh.variance,
-               (SELECT count(DISTINCT business_date) FROM sale WHERE shift_id = sh.shift_id) AS days
+               (SELECT count(DISTINCT business_date) FROM sale WHERE shift_id = sh.shift_id) AS days,
+               (SELECT min(business_date) FROM sale WHERE shift_id = sh.shift_id) AS first_sale_date
              FROM shift sh JOIN app_user u ON u.user_id = sh.opened_by
              WHERE sh.business_date = ? ORDER BY sh.opened_utc`,
           )
@@ -64,6 +66,7 @@ export function daySummaryCommands() {
           counted: number | null;
           variance: number | null;
           days: number;
+          first_sale_date: string | null;
         }>;
         const kind = (db.prepare('SELECT kind FROM store_meta').get() as { kind: string }).kind;
         return {
@@ -90,7 +93,12 @@ export function daySummaryCommands() {
             expected: sh.expected,
             counted: sh.counted,
             variance: sh.variance,
-            continuesPastMidnight: sh.days > 1,
+            // Owner decision 2026-12-11: marked when it has sales on two dates, or when it was
+            // still open (or closed) after midnight of its opening day (FR-050).
+            continuesPastMidnight:
+              sh.days > 1 ||
+              (sh.days === 1 && sh.first_sale_date !== date) ||
+              manilaBusinessDate(sh.closed_utc ? Date.parse(sh.closed_utc) : clock.nowMs()) > date,
           })),
         };
       },

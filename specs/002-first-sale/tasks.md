@@ -260,6 +260,8 @@ The S1 monorepo (plan.md § Project Structure): `packages/{contracts,domain,serv
 - [x] T047 Full verification: `npm run verify`, `npm run e2e`, `npm run fault`, with results recorded in `evidence/polish.md` ✓ [evidence](evidence/polish.md)
 - [x] T048 Run the prototype (quickstart.md "Run the app") and record it. Update `docs/handoff.md`, `CLAUDE.md` status and `docs/product-plan.md` S2 status. State that the owner has not reviewed the S2 spec and plan, and list the Open Decisions ✓ [evidence](evidence/polish.md)
 
+- [x] T049 Change control (owner decision 2026-12-11, spec Change log): "continues past midnight" also marks a shift still open after midnight of its opening date, in `packages/service/src/commands/day-summary.ts`; tests in `packages/service/test/day-summary.test.ts` first ✓ [evidence](evidence/us6-day.md)
+
 ---
 
 ## Dependencies & Execution Order

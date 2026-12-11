@@ -171,7 +171,7 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     ...shiftCommands(deps.clock),
     ...saleCommands(deps.clock, { onSaleCommitted: () => printQueue.wake() }),
     ...receiptCommands(deps.clock, printQueue),
-    ...daySummaryCommands(),
+    ...daySummaryCommands(deps.clock),
     ...overrideCommands(deps.clock),
     ...auditCommands(deps.clock, kind, integrity),
     ...diagCommands(
