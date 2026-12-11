@@ -51,6 +51,15 @@ const EXTRAS: Record<string, string> = {
   'clock.anomaly': 'PC clock jump (research R-11)',
   'service.restarted': 'service restart (machine audit)',
   'register.updated': 'register details changed',
+  // S2 First Sale: FR-030 covers S1's categories; these record the selling records (S2 spec).
+  'product.created': 'catalog change (S2 FR-005)',
+  'product.updated': 'catalog change with before/after (S2 FR-005)',
+  'shift.opened': 'shift lifecycle (S2 FR-010)',
+  'shift.closed': 'shift lifecycle with count and variance (S2 FR-011)',
+  'sale.completed': 'sale completion (S2 FR-024)',
+  'receipt.reprinted': 'reprint (S2 FR-034)',
+  'print.failed': 'print outcome (S2 FR-031)',
+  'print.unknown': 'print outcome (S2 FR-031)',
 };
 
 /** Codes whose command arrives with a later story of this slice. */
@@ -76,7 +85,13 @@ describe('audit event catalogue (T057a)', () => {
           .replace(/[`.]+$/, '')
           .replace(/^`/, ''),
       );
-    expect(listed).toEqual([...AUDIT_EVENT_CODES]);
+    const s2 = read('specs/002-first-sale/contracts/commands.md');
+    const s2Listed = (
+      (s2.split('\n').find((l) => l.startsWith('`product.created`')) ?? '').split('. ')[0] ?? ''
+    )
+      .split(',')
+      .map((c) => c.trim().replace(/`/g, ''));
+    expect([...listed, ...s2Listed]).toEqual([...AUDIT_EVENT_CODES]);
   });
 
   it("every FR-030 category is in FR-030's text and maps to catalogue codes; the rest are documented extras", () => {

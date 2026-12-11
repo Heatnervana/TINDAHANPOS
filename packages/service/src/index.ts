@@ -85,3 +85,13 @@ export {
 export { approvalHash, overrideCommands, useApproval } from './commands/override.ts';
 export { AUDIT_PAGE_SIZE, auditCommands } from './commands/audit.ts';
 export { backupCommands, backupFileName } from './commands/backup.ts';
+export {
+  cleanOldReceipts,
+  previewPrinter,
+  PrintQueue,
+  removeOrphanReceipts,
+  type PrinterAdapter,
+  type PrintOutcome,
+  type PrintRequest,
+} from './jobs/print.ts';
+export { escposBytes, encodeCp437, outcomeOf, windowsPrinter } from './jobs/windows-printer.ts';

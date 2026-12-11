@@ -7,6 +7,9 @@ const pkg = (name: string) => ({
     root: `packages/${name}`,
     include: ['test/**/*.test.ts'],
     environment: 'node' as const,
+    // Service tests build real stores and hash real passwords (scrypt); under a full parallel run
+    // on the dev PC some took 6–10 s, so 5 s timed out without a defect (handoff, S2 review).
+    ...(name === 'service' ? { testTimeout: 20_000 } : {}),
   },
 });
 

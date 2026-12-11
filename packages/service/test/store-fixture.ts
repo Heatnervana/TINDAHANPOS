@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { newUuidV7, type ServiceEvent } from '@tindahanpos/contracts';
 import { openStore, verifyChain, type Db } from '@tindahanpos/store-sqlite';
-import { createStore, createStoreRuntime, type StoreRuntime } from '../src/index.ts';
+import {
+  createStore,
+  createStoreRuntime,
+  type PrinterAdapter,
+  type StoreRuntime,
+} from '../src/index.ts';
 import { onCleanup, tempDir } from './helpers.ts';
 
 export const OWNER_PASSWORD = 'owner-pass-1';
@@ -41,7 +46,9 @@ export type Response = {
   error?: { code: string; message: string; retryable: boolean; details?: Record<string, unknown> };
 };
 
-export function realStore(options: { clock?: FakeClock; root?: string } = {}) {
+export function realStore(
+  options: { clock?: FakeClock; root?: string; printer?: () => PrinterAdapter } = {},
+) {
   const clock = options.clock ?? fakeClock();
   const root = options.root ?? tempDir();
   const { storeId, recoveryCode } = createStore(
@@ -53,7 +60,10 @@ export function realStore(options: { clock?: FakeClock; root?: string } = {}) {
       owner: { displayName: 'Olive Owner', username: 'owner1', password: OWNER_PASSWORD },
     },
   );
-  return { ...attach({ root, storeId, clock }), recoveryCode };
+  return {
+    ...attach({ root, storeId, clock, ...(options.printer ? { printer: options.printer } : {}) }),
+    recoveryCode,
+  };
 }
 
 /** Opens the store with a new runtime, as a service (re)start does. */
@@ -62,12 +72,15 @@ export function attach({
   storeId,
   clock,
   verifyAtStart = false,
+  printer,
 }: {
   root: string;
   storeId: string;
   clock: FakeClock;
   /** Run the startup audit-chain check (AC-403), as the host does after startStore. */
   verifyAtStart?: boolean;
+  /** The printer the print queue uses (default: the preview printer). */
+  printer?: () => PrinterAdapter;
 }) {
   const file = path.join(root, 'stores', storeId, 'store.db');
   const db: Db = openStore(file);
@@ -80,6 +93,7 @@ export function attach({
     onEvent: (webContentsId, event) => events.push({ webContentsId, event }),
     onInternalError: (type, _opId, error) => internalErrors.push({ type, error }),
     ...(verifyAtStart ? { startupChain: verifyChain(db) } : {}),
+    ...(printer ? { printer } : {}),
   });
   let closed = false;
   /** Graceful stop: the runtime ends its sessions, then the file is closed. */

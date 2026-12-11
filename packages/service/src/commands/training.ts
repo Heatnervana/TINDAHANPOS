@@ -171,6 +171,16 @@ export function trainingCommands(deps: TrainingCommandDeps) {
   const remove = (folder: string, storeId: string) => {
     deps.onTrainingRemoved?.(storeId);
     rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    // Its preview receipts go too (FR-032). If they cannot be removed now, the next start does it.
+    try {
+      rmSync(path.join(deps.root, 'receipts', storeId), {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+      });
+    } catch {
+      // removeOrphanReceipts at the next start.
+    }
   };
 
   return [

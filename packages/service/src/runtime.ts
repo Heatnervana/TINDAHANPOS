@@ -19,6 +19,22 @@ import { backupCommands } from './commands/backup.ts';
 import type { StoreDeps } from './commands/build-store.ts';
 import { overrideCommands } from './commands/override.ts';
 import { settingsCommands } from './commands/settings.ts';
+import { salesSettingsCommands } from './commands/sales-settings.ts';
+import { catalogCommands } from './commands/catalog.ts';
+import { shiftCommands } from './commands/shift.ts';
+import { saleCommands } from './commands/sale.ts';
+import { receiptCommands } from './commands/receipt.ts';
+import { daySummaryCommands } from './commands/day-summary.ts';
+import type { SalesSettings } from './commands/sales-settings.ts';
+import {
+  cleanOldReceipts,
+  previewPrinter,
+  PrintQueue,
+  removeOrphanReceipts,
+  type PrinterAdapter,
+} from './jobs/print.ts';
+import { windowsPrinter } from './jobs/windows-printer.ts';
+import path from 'node:path';
 import { setupWhenReady } from './commands/setup.ts';
 import { trainingCommands, type TrainingCommandDeps } from './commands/training.ts';
 import { recoveryCommands } from './commands/recovery.ts';
@@ -41,6 +57,8 @@ export interface StoreRuntimeOptions {
   startupChain?: ChainCheck | null;
   /** Versions and the data folder for diagnostics (US8); tests get them from `deps`. */
   diagnostics?: () => Omit<DiagEnv, 'status'>;
+  /** The printer for the sales settings (S2 FR-032); tests pass a fake. */
+  printer?: (settings: SalesSettings) => PrinterAdapter;
 }
 
 export interface StoreMeta {
@@ -63,7 +81,14 @@ export interface StoreRuntime {
   close(): void;
   /** Set while the audit chain is known to be broken in this run (AC-403). */
   auditIntegrity(): { firstBadSeq: number } | null;
+  /** Resolves when the print queue has nothing printing or waiting (tests, shutdown). */
+  printIdle(): Promise<void>;
+  /** Asks the print queue to look for pending jobs. */
+  printWake(): void;
 }
+
+/** How often a running till deletes preview receipts older than 30 days (FR-032). */
+const RECEIPT_CLEAN_EVERY_MS = 6 * 3_600_000;
 
 const sessionToken = (raw: unknown): string | undefined => {
   const session = (raw as { session?: unknown } | null)?.session;
@@ -102,6 +127,38 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
       ...(integrity.broken ? { auditIntegrity: integrity.broken } : {}),
     }));
 
+  // The print queue (S2 US4): prints after commits; jobs left printing become unknown at start.
+  const receiptsDir = path.join(deps.root, 'receipts', meta().storeId);
+  const printQueue = new PrintQueue({
+    db,
+    clock: deps.clock,
+    audit,
+    adapterFor:
+      options.printer ??
+      ((s) =>
+        s.printerKind === 'windows' && s.printerName
+          ? windowsPrinter(s.printerName)
+          : previewPrinter(receiptsDir)),
+    onError: (what, e) => options.onInternalError?.(what, undefined, e),
+  });
+  // Preview receipts are kept 30 days (FR-032): at start, and every few hours while the till runs.
+  let receiptsCleanedMs = deps.clock.nowMs();
+  const cleanReceipts = () => {
+    receiptsCleanedMs = deps.clock.nowMs();
+    try {
+      cleanOldReceipts(receiptsDir, receiptsCleanedMs);
+    } catch (e) {
+      options.onInternalError?.('print.clean', undefined, e);
+    }
+  };
+  try {
+    printQueue.recoverAtStart();
+    removeOrphanReceipts(deps.root);
+  } catch (e) {
+    options.onInternalError?.('print.start', undefined, e);
+  }
+  cleanReceipts();
+
   const handlers: CommandHandler[] = [
     statusCommand(status),
     listUsersCommand,
@@ -109,6 +166,12 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     ...recoveryCommands(sessions, deps.clock),
     ...userCommands(sessions, deps.clock),
     ...settingsCommands(deps.clock),
+    ...salesSettingsCommands(deps.clock),
+    ...catalogCommands(deps.clock),
+    ...shiftCommands(deps.clock),
+    ...saleCommands(deps.clock, { onSaleCommitted: () => printQueue.wake() }),
+    ...receiptCommands(deps.clock, printQueue),
+    ...daySummaryCommands(),
     ...overrideCommands(deps.clock),
     ...auditCommands(deps.clock, kind, integrity),
     ...diagCommands(
@@ -147,6 +210,8 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     ...(options.onInternalError ? { onInternalError: options.onInternalError } : {}),
   });
 
+  printQueue.wake();
+
   return {
     dispatch(raw, ctx) {
       const token = sessionToken(raw);
@@ -158,11 +223,19 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
       return bus.dispatch(raw, full);
     },
     kinds: () => bus.kinds(),
-    tick: () => sessions.tick(),
+    tick: () => {
+      sessions.tick();
+      if (deps.clock.nowMs() - receiptsCleanedMs >= RECEIPT_CLEAN_EVERY_MS) cleanReceipts();
+    },
     meta,
     sessionsEndedAtStart: sessions.endedAtStart,
     windowClosed: (webContentsId) => sessions.windowClosed(webContentsId),
-    close: () => sessions.closeAll(),
+    close: () => {
+      printQueue.stop();
+      sessions.closeAll();
+    },
     auditIntegrity: () => integrity.broken,
+    printIdle: () => printQueue.idle(),
+    printWake: () => printQueue.wake(),
   };
 }

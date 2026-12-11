@@ -131,8 +131,13 @@ describe('training.reset and training.delete from the real store', () => {
     const root = tempDir();
     const { call, owner, db, removed } = realBus(root);
     const { storeId } = openTrainingStore(deps(root));
+    // Its preview receipts (which may hold a trainee's senior/PWD test entries) go with it.
+    const receipts = path.join(root, 'receipts', storeId, '2026-12-10');
+    mkdirSync(receipts, { recursive: true });
+    writeFileSync(path.join(receipts, '000001-original-x.txt'), 'receipt');
     expect(call('training.delete', { storeId }, owner)).toMatchObject({ status: 'ok', result: {} });
     expect(existsSync(path.join(root, 'training', storeId))).toBe(false);
+    expect(existsSync(path.join(root, 'receipts', storeId))).toBe(false);
     expect(removed()).toBe(1);
     expect(
       db.prepare("SELECT event, target FROM audit_entry WHERE event = 'training.deleted'").all(),
@@ -143,10 +148,12 @@ describe('training.reset and training.delete from the real store', () => {
     const root = tempDir();
     const { call, owner, db } = realBus(root);
     const before = openTrainingStore(deps(root));
+    mkdirSync(path.join(root, 'receipts', before.storeId), { recursive: true });
     expect(
       call('training.reset', { storeId: before.storeId }, { ...owner, role: 'manager' }),
     ).toMatchObject({ status: 'ok' });
     expect(existsSync(path.join(root, 'training', before.storeId))).toBe(false);
+    expect(existsSync(path.join(root, 'receipts', before.storeId))).toBe(false);
     const after = readdirSync(path.join(root, 'training'));
     expect(after).toHaveLength(1);
     expect(after[0]).not.toBe(before.storeId);
