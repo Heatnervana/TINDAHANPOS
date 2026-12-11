@@ -36,7 +36,13 @@ import {
 import { fileSystemDiskMonitor, type DiskMonitor, type DiskState } from './jobs/disk.ts';
 import { Logger } from './log.ts';
 import { MachineAuditLog } from './machine-audit.ts';
-import { startStore, type StartProblem } from './startup.ts';
+import {
+  errorOf,
+  startStore,
+  storeReasonFor,
+  type StartError,
+  type StartProblem,
+} from './startup.ts';
 import { createStoreRuntime, type StoreRuntime } from './runtime.ts';
 
 export interface HostPort {
@@ -86,6 +92,8 @@ export function startServiceHost(
     nowMs?: () => number;
     /** Free bytes on the data drive; tests stub it (T047). Default: the real drive. */
     freeBytes?: () => number;
+    /** Tests only: awaited before the store opens at start, to hold the host in `starting`. */
+    beforeOpen?: () => Promise<void>;
   } = {},
 ): ServiceHost {
   const nowMs = options.nowMs ?? Date.now;
@@ -107,6 +115,7 @@ export function startServiceHost(
   let machineAudit: MachineAuditLog | null = null;
   /** While a store is being opened (an upgrade may take a while), requests wait for it. */
   let opening: Promise<void> | null = null;
+  let stopped = false;
 
   const broadcast = (event: ServiceEvent) => {
     for (const port of ports.keys()) port.post({ event });
@@ -143,6 +152,11 @@ export function startServiceHost(
       parent.post({ kind: 'fatal', code: 'ALREADY_RUNNING', holder: lock.holder });
       return;
     }
+    if (stopped) {
+      // stop() ran while the lock was being taken: give it back and start nothing.
+      await lock.release();
+      return;
+    }
     releaseLock = lock.release;
     machineAudit = new MachineAuditLog(path.join(cfg.dataDir, 'machine-audit.log'), clock);
     recordMachine('service.restarted', 'ok', {
@@ -152,7 +166,15 @@ export function startServiceHost(
     disk = monitor(cfg.dataDir, null);
     const removed = cleanPending(cfg.dataDir);
     if (removed.length > 0) log.warn('removed unfinished setup folders', { count: removed.length });
-    await loadActiveStore();
+    // Windows connect now, before the store opens: an upgrade can take minutes, and while it runs
+    // app.status answers `starting` and every other request waits for the store (review 3).
+    mode = 'starting';
+    parent.post({ kind: 'ready', pid: process.pid });
+    await loadActiveStore(true);
+    if (stopped) return;
+    // AC-207 for windows that connected while the store was opening.
+    if (current && current.runtime.sessionsEndedAtStart > 0)
+      broadcast({ type: 'session.ended', data: { reason: 'restart' } });
     pollDisk();
     timer = setInterval(pollDisk, DISK_POLL_MS);
     timer.unref();
@@ -168,8 +190,8 @@ export function startServiceHost(
       pid: process.pid,
       appVersion: cfg.appVersion,
       buildId: cfg.buildId,
+      mode,
     });
-    parent.post({ kind: 'ready', pid: process.pid });
   }
 
   function reject(
@@ -204,9 +226,21 @@ export function startServiceHost(
     };
   }
 
-  function setMode(next: AppMode, fields: { errorName?: string } = {}): void {
+  function setMode(next: AppMode, error?: StartError): void {
     mode = next;
-    log?.info('mode', { mode, schemaVersion: schema, reason: problem?.reason ?? null, ...fields });
+    log?.info('mode', {
+      mode,
+      schemaVersion: schema,
+      reason: problem?.reason ?? null,
+      ...(error
+        ? {
+            errorName: error.name,
+            errorCode: error.code ?? null,
+            causeName: error.cause?.name ?? null,
+            causeCode: error.cause?.code ?? null,
+          }
+        : {}),
+    });
   }
 
   /** machine-audit.log (R-14). A failure to write it is logged, never fatal. */
@@ -227,14 +261,24 @@ export function startServiceHost(
     next: 'recovery' | 'refused' | 'upgradeFailed',
     version: number | null,
     found: StartProblem,
+    error?: StartError,
   ): void {
     closeCurrent();
     schema = version;
     problem = found;
-    setMode(next);
+    setMode(next, error);
     const detail: { [key: string]: JsonValue } = { mode: next };
     for (const [k, v] of Object.entries(found)) {
       if (k !== 'storeFile' && v !== undefined) detail[k] = v as JsonValue;
+    }
+    // What failed (review 10): the error's name and code, never its message or a path.
+    if (error) {
+      detail['errorName'] = error.name;
+      if (error.code !== undefined) detail['errorCode'] = error.code;
+      if (error.cause) {
+        detail['causeName'] = error.cause.name;
+        if (error.cause.code !== undefined) detail['causeCode'] = error.cause.code;
+      }
     }
     recordMachine(
       next === 'upgradeFailed' ? 'schema.upgrade_failed' : 'recovery_mode.entered',
@@ -256,7 +300,7 @@ export function startServiceHost(
   }
 
   type Attached =
-    { ok: true; store: OpenedStore; schema: number } | { ok: false; errorName: string };
+    { ok: true; store: OpenedStore; schema: number } | { ok: false; error: StartError };
 
   /** Builds the runtime over an open, current store. Closes `db` on failure. */
   function bind(db: Db, file: string, kind: 'real' | 'training'): Attached {
@@ -265,11 +309,11 @@ export function startServiceHost(
       meta = db.prepare('SELECT store_id, kind FROM store_meta').get() as typeof meta;
     } catch (e) {
       db.close();
-      return { ok: false, errorName: (e as Error).name };
+      return { ok: false, error: errorOf(e) };
     }
     if (!meta || meta.kind !== kind) {
       db.close();
-      return { ok: false, errorName: 'StoreMetaMismatch' };
+      return { ok: false, error: { name: 'StoreMetaMismatch' } };
     }
     let runtime: StoreRuntime;
     try {
@@ -294,7 +338,7 @@ export function startServiceHost(
       });
     } catch (e) {
       db.close();
-      return { ok: false, errorName: (e as Error).name };
+      return { ok: false, error: errorOf(e) };
     }
     if (runtime.sessionsEndedAtStart > 0) {
       log?.warn('sessions ended by a restart', { count: runtime.sessionsEndedAtStart });
@@ -308,18 +352,18 @@ export function startServiceHost(
 
   /** Training stores are disposable: migrated in place, without a snapshot. */
   function attachTraining(file: string): Attached {
-    if (!existsSync(file)) return { ok: false, errorName: 'StoreMissing' };
+    if (!existsSync(file)) return { ok: false, error: { name: 'StoreMissing' } };
     let db: Db;
     try {
       db = openStore(file);
     } catch (e) {
-      return { ok: false, errorName: (e as Error).name };
+      return { ok: false, error: errorOf(e) };
     }
     try {
       migrate(db, { appVersion: config?.appVersion ?? 'unknown' });
     } catch (e) {
       db.close();
-      return { ok: false, errorName: (e as Error).name };
+      return { ok: false, error: errorOf(e) };
     }
     return bind(db, file, 'training');
   }
@@ -333,15 +377,20 @@ export function startServiceHost(
   }
 
   /** The startup sequence (T048). Without a pending upgrade it finishes without waiting. */
-  async function openReal(file: string): Promise<void> {
+  async function openReal(file: string, storeId: string): Promise<void> {
     const outcome = await startStore(file, {
       kind: 'real',
       appVersion: config?.appVersion ?? 'unknown',
       clock,
       freeBytes: () => disk?.freeBytes() ?? 0,
+      expectedStoreId: storeId,
     });
+    if (stopped) {
+      if (outcome.kind === 'ready') outcome.db.close();
+      return;
+    }
     if (outcome.kind !== 'ready') {
-      return enterProblem(outcome.kind, outcome.schemaVersion, outcome.problem);
+      return enterProblem(outcome.kind, outcome.schemaVersion, outcome.problem, outcome.error);
     }
     if (outcome.upgraded) {
       log?.info('schema upgraded', {
@@ -355,12 +404,34 @@ export function startServiceHost(
     }
     const attached = bind(outcome.db, file, 'real');
     if (attached.ok) return activate(attached);
-    enterProblem('recovery', outcome.schemaVersion, { reason: 'storeMismatch', storeFile: file });
+    const up = outcome.upgraded;
+    if (up) {
+      // The upgrade committed: the screen must not say nothing changed, and names the copy (review 7).
+      return enterProblem(
+        'recovery',
+        outcome.schemaVersion,
+        {
+          reason: 'startFailed',
+          storeFile: file,
+          fromVersion: up.fromVersion,
+          toVersion: up.toVersion,
+          ...(up.snapshotPath ? { snapshotPath: up.snapshotPath } : {}),
+        },
+        attached.error,
+      );
+    }
+    enterProblem(
+      'recovery',
+      outcome.schemaVersion,
+      { reason: bindFailureReason(attached.error), storeFile: file },
+      attached.error,
+    );
   }
 
-  function loadActiveStore(): Promise<void> {
+  function loadActiveStore(atStart = false): Promise<void> {
     const run = async () => {
-      if (!config) return;
+      if (atStart && options.beforeOpen) await options.beforeOpen();
+      if (!config || stopped) return;
       let active: { activeStoreId: string } | null;
       try {
         active = readMachineConfig(config.dataDir);
@@ -371,7 +442,7 @@ export function startServiceHost(
         closeCurrent();
         return setMode('noStore');
       }
-      await openReal(realStoreFile(config.dataDir, active.activeStoreId));
+      await openReal(realStoreFile(config.dataDir, active.activeStoreId), active.activeStoreId);
     };
     const done = run()
       .catch((e: unknown) => {
@@ -379,7 +450,8 @@ export function startServiceHost(
           errorName: (e as Error).name,
           stack: (e as Error).stack ?? null,
         });
-        enterProblem('recovery', null, { reason: 'unreadable' });
+        // An app fault (for example a bad migration list), not a problem with the store (review 16).
+        if (!stopped) enterProblem('recovery', null, { reason: 'startFailed' }, errorOf(e));
       })
       .finally(() => {
         if (opening === done) opening = null;
@@ -393,7 +465,7 @@ export function startServiceHost(
     if (!config) return false;
     const attached = attachTraining(trainingStoreFile(config.dataDir, storeId));
     if (!attached.ok) {
-      log?.warn('training store could not be opened', { errorName: attached.errorName });
+      log?.warn('training store could not be opened', { errorName: attached.error.name });
       return false;
     }
     activate(attached);
@@ -407,9 +479,12 @@ export function startServiceHost(
       switch (request.type) {
         case 'app.status':
           return { status: 'ok', result: status() };
+        // A problem mode answers only app.status (contract; review 17).
         case 'op.status':
+          if (mode !== 'noStore') break;
           return { status: 'ok', result: { known: false } };
         case 'session.touch':
+          if (mode !== 'noStore') break;
           return { status: 'ok', result: {} };
         case 'setup.createStore':
         case 'setup.openTraining': {
@@ -465,7 +540,8 @@ export function startServiceHost(
   }
 
   function onPortMessage(port: HostPort, ctx: CallContext, data: unknown): void {
-    if (opening) {
+    // While the store opens at start, app.status answers `starting` at once; the rest waits.
+    if (opening && !(mode === 'starting' && isStatusQuery(data))) {
       // In order: every message queued on the same promise runs after it, first come first served.
       void opening.then(() => onPortMessage(port, ctx, data));
       return;
@@ -514,10 +590,13 @@ export function startServiceHost(
   }
 
   async function stop(): Promise<void> {
+    stopped = true;
     if (timer) clearInterval(timer);
     if (idleTimer) clearInterval(idleTimer);
     for (const port of ports.keys()) port.close();
     ports.clear();
+    // An open in progress finishes first (it closes what it opened), then the lock goes (review 15).
+    if (opening) await opening;
     closeCurrent();
     await releaseLock?.();
     releaseLock = null;
@@ -568,6 +647,20 @@ export function startServiceHost(
   }
 
   return { stop, logFatal };
+}
+
+function isStatusQuery(data: unknown): boolean {
+  const request = (data as { request?: { type?: unknown } } | null)?.request;
+  return request?.type === 'app.status';
+}
+
+/**
+ * A runtime that could not start over an opened store (no upgrade ran): why, for the owner. A disk
+ * or file fault is named as such; only an error that says nothing about either is an app fault.
+ */
+function bindFailureReason(error: StartError): StartProblem['reason'] {
+  if (error.name === 'StoreMetaMismatch') return 'storeMismatch';
+  return storeReasonFor(error) ?? storeReasonFor(error.cause) ?? 'startFailed';
 }
 
 function safeUser(): string {

@@ -56,6 +56,20 @@ function contents(db: Db, tables: Map<string, string[]>): Record<string, string>
 }
 
 let v1Columns = new Map<string, string[]>();
+/** audit_entry and backup_record gain rows in the upgrade; their version-1 rows must not change. */
+let v1Audit = { lastSeq: 0, columns: [] as string[], checksum: '' };
+let v1Backups = { lastRowid: 0, columns: [] as string[], checksum: '' };
+
+const columnsOf = (db: Db, table: string) =>
+  (db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>).map((c) => c.name);
+
+function rowsChecksum(db: Db, table: string, columns: string[], key: string, upTo: number): string {
+  const rows = db
+    .prepare(`SELECT ${columns.join(', ')} FROM "${table}" WHERE ${key} <= ? ORDER BY ${key}`)
+    .raw()
+    .all(upTo);
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+}
 
 beforeAll(async () => {
   loadFixtureStore(fixture, {
@@ -80,7 +94,22 @@ beforeAll(async () => {
     ]),
   );
   original = contents(db, v1Columns);
+  const auditColumns = columnsOf(db, 'audit_entry');
+  const lastSeq = count(db, 'SELECT coalesce(max(seq), 0) AS n FROM audit_entry');
+  v1Audit = {
+    lastSeq,
+    columns: auditColumns,
+    checksum: rowsChecksum(db, 'audit_entry', auditColumns, 'seq', lastSeq),
+  };
+  const backupColumns = columnsOf(db, 'backup_record');
+  const lastRowid = count(db, 'SELECT coalesce(max(rowid), 0) AS n FROM backup_record');
+  v1Backups = {
+    lastRowid,
+    columns: backupColumns,
+    checksum: rowsChecksum(db, 'backup_record', backupColumns, 'rowid', lastRowid),
+  };
   db.close();
+  expect(lastSeq).toBeGreaterThanOrEqual(5000);
   // Bundle the child with Vite so the workspace sources (TypeScript, `?raw` SQL) run in plain Node.
   await build({
     configFile: false,
@@ -163,7 +192,17 @@ function assertWholeVersion(file: string): number {
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(verifyChain(db).ok).toBe(true);
     expect(contents(db, v1Columns)).toEqual(original);
+    // Every version-1 audit and backup row is still there, unchanged (review 13).
+    expect(rowsChecksum(db, 'audit_entry', v1Audit.columns, 'seq', v1Audit.lastSeq)).toBe(
+      v1Audit.checksum,
+    );
+    expect(rowsChecksum(db, 'backup_record', v1Backups.columns, 'rowid', v1Backups.lastRowid)).toBe(
+      v1Backups.checksum,
+    );
     const version = db.pragma('user_version', { simple: true }) as number;
+    expect(count(db, 'SELECT max(seq) AS n FROM audit_entry')).toBe(
+      v1Audit.lastSeq + (version === 1 ? 0 : 1),
+    );
     const upgraded = count(
       db,
       "SELECT count(*) AS n FROM audit_entry WHERE event = 'schema.upgraded'",
@@ -236,8 +275,11 @@ describe('migration interrupted at each step (SC-003, AC-601, AC-602)', () => {
     const at = (step: string) =>
       (calibration.steps.find((s) => s.step === step)?.at ?? 0) -
       (calibration.steps.find((s) => s.step === 'start')?.at ?? 0);
+    // From just before the checks to well past the end: the steps after the snapshot take a few ms,
+    // and one calibration run varies by ±40 %, so a window that ends at `pruned` can miss the late
+    // steps altogether. Kills that land after the end count as `completed`.
     const from = Math.max(0, at('checked') - 20);
-    const to = at('pruned') + 5;
+    const to = Math.round(at('pruned') * 1.5) + 50;
     const landed: Record<string, number> = {};
     for (let i = 0; i < CYCLES; i++) {
       const file = freshStore('random');
@@ -251,6 +293,14 @@ describe('migration interrupted at each step (SC-003, AC-601, AC-602)', () => {
     console.info(
       `random kills landed: ${JSON.stringify(landed)}; outcomes: ${JSON.stringify(tally)}; window ${Math.round(from)}–${Math.round(to)} ms`,
     );
-    expect(Object.keys(landed).length).toBeGreaterThanOrEqual(3);
+    // The point of random kills: they land on both sides of the commit, not at one spot. The steps
+    // after the snapshot last a few ms, so which named step a kill follows is luck; the deterministic
+    // kills above cover each step.
+    const beforeCommit = ['after start', 'after checked', 'after snapshot', 'after migrated'];
+    expect(Object.keys(landed).length).toBeGreaterThanOrEqual(2);
+    expect(beforeCommit.some((k) => (landed[k] ?? 0) > 0)).toBe(true);
+    expect(['after committed', 'after pruned', 'completed'].some((k) => (landed[k] ?? 0) > 0)).toBe(
+      true,
+    );
   }, 300_000);
 });

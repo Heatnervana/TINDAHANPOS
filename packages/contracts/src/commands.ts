@@ -144,6 +144,7 @@ const payloads = {
 
 // ---------- results ----------
 export const appMode = z.enum([
+  'starting',
   'noStore',
   'ready',
   'training',
@@ -152,11 +153,16 @@ export const appMode = z.enum([
   'upgradeFailed',
 ]);
 
-/** Why no store is open (recovery, refused, upgradeFailed; spec US6). */
+/**
+ * Why no store is open (recovery, refused, upgradeFailed; spec US6). `startFailed`: the app could not
+ * start the store (an app fault); after a finished upgrade it carries the versions and the snapshot.
+ */
 export const startProblem = z.strictObject({
   reason: z.enum([
     'storeMissing',
     'configUnreadable',
+    'busy',
+    'diskFull',
     'unwritable',
     'unreadable',
     'integrity',
@@ -166,6 +172,7 @@ export const startProblem = z.strictObject({
     'diskSpace',
     'snapshot',
     'migration',
+    'startFailed',
   ]),
   storeFile: z.string().optional(),
   snapshotPath: z.string().optional(),

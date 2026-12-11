@@ -96,13 +96,15 @@ describe('app.status modes', () => {
     });
   });
 
-  it('upgradeFailed when a migration fails, leaving the data as it was (AC-602)', async () => {
+  it('a version-0 file is not a store: recovery, and its data is left as it was', async () => {
     const root = storeWith((file) => {
       const db = openStore(file);
       db.exec("CREATE TABLE store_meta (legacy TEXT); INSERT INTO store_meta VALUES ('keep me');");
       db.close();
     });
-    expect((await modeOf(root)).status).toMatchObject({ result: { mode: 'upgradeFailed' } });
+    expect((await modeOf(root)).status).toMatchObject({
+      result: { mode: 'recovery', problem: { reason: 'unreadable' } },
+    });
     const storeId = (
       JSON.parse(readFileSync(path.join(root, 'config', 'machine.json'), 'utf8')) as {
         activeStoreId: string;

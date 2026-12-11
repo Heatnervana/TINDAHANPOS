@@ -12,7 +12,14 @@ export {
   type DiskGuard,
   type HandlerArgs,
 } from './bus.ts';
-export { DiskMonitor, fileSystemDiskMonitor, type DiskProbe, type DiskState } from './jobs/disk.ts';
+export {
+  criticalMarginBytes,
+  DiskMonitor,
+  fileSystemDiskMonitor,
+  upgradeNeededBytes,
+  type DiskProbe,
+  type DiskState,
+} from './jobs/disk.ts';
 export { Logger, LOG_RETENTION_DAYS, type LogFields, type LogLevel } from './log.ts';
 export { Rejection } from './rejection.ts';
 export {
@@ -62,10 +69,13 @@ export {
   type MachineAuditInput,
 } from './machine-audit.ts';
 export {
+  errorOf,
+  isBusy,
   KEEP_SNAPSHOTS,
   pruneSnapshots,
   startStore,
   type ProblemReason,
+  type StartError,
   type StartOptions,
   type StartOutcome,
   type StartProblem,

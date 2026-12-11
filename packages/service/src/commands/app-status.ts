@@ -1,13 +1,14 @@
 // T032: app.status and the sign-in list (data-model.md state diagram; AC-105).
-// Modes: noStore | ready | training | recovery | upgradeFailed. The full startup checks (integrity,
-// audit chain, pre-migration snapshot) are T048; until then the host opens the store and migrates.
+// Modes: starting (the store is being opened or upgraded; only app.status answers) | noStore | ready
+// | training | recovery | refused | upgradeFailed. The startup checks are in startup.ts (T048).
 import { COMMANDS, type ResultOf } from '@tindahanpos/contracts';
 import type { Db } from '@tindahanpos/store-sqlite';
 import { defineCommand } from '../bus.ts';
 
 import type { ProblemReason, StartProblem } from '../startup.ts';
 
-export type AppMode = 'noStore' | 'ready' | 'training' | 'recovery' | 'refused' | 'upgradeFailed';
+export type AppMode =
+  'starting' | 'noStore' | 'ready' | 'training' | 'recovery' | 'refused' | 'upgradeFailed';
 
 export interface AppStatus {
   mode: AppMode;

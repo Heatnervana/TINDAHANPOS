@@ -8,7 +8,7 @@
 // the start under test does.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { launchApp } from '../support/app.ts';
@@ -23,6 +23,11 @@ const Database = createRequire(
 )('better-sqlite3') as Sqlite;
 
 const sha = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+/** The store file and its WAL: a write in a problem mode would sit in the WAL (review 12). */
+const state = (file: string) => {
+  const wal = `${file}-wal`;
+  return `${sha(file)}:${existsSync(wal) && statSync(wal).size > 0 ? sha(wal) : '-'}`;
+};
 
 /** Sets up a store, closes the app and returns its data folder and store file. */
 async function storeOnDisk(): Promise<{ dataDir: string; file: string }> {
@@ -49,7 +54,7 @@ async function problemScreen(
   file: string,
   check: (page: Page) => Promise<void>,
 ): Promise<void> {
-  const before = sha(file);
+  const before = state(file);
   const { app, close } = await launchApp(dataDir);
   try {
     const page = await app.firstWindow();
@@ -60,7 +65,7 @@ async function problemScreen(
     await close({ keepData: true });
   }
   try {
-    expect(sha(file)).toBe(before);
+    expect(state(file)).toBe(before);
   } finally {
     rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }

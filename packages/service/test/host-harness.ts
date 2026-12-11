@@ -22,12 +22,19 @@ export function nodePort(p: MessagePort): HostPort {
 
 export async function boot(
   dataDir = tempDir(),
-  options: { freeBytes?: () => number; nowMs?: () => number } = {},
+  options: {
+    freeBytes?: () => number;
+    nowMs?: () => number;
+    beforeOpen?: () => Promise<void>;
+    /** Default true: return once the store has been opened (app.status no longer `starting`). */
+    waitForOpen?: boolean;
+  } = {},
 ) {
+  const { waitForOpen = true, ...hostOptions } = options;
   let deliver: ((message: unknown, ports: HostPort[]) => void) | null = null;
   const fromHost: FromHost[] = [];
   const parent: HostParent = { post: (m) => fromHost.push(m), onMessage: (fn) => (deliver = fn) };
-  const host = startServiceHost(parent, options);
+  const host = startServiceHost(parent, hostOptions);
   onCleanup(() => void host.stop());
   deliver!(
     { kind: 'init', config: { dataDir, appVersion: '0.1.0', buildId: '0.1.0+dev.abc1234' } },
@@ -50,5 +57,10 @@ export async function boot(
       waiting.set(id, resolve as (r: unknown) => void);
       port2.postMessage({ id, request });
     });
+  if (waitForOpen) {
+    await expect
+      .poll(async () => (await send({ type: 'app.status', v: 1, payload: {} })).result?.['mode'])
+      .not.toBe('starting');
+  }
   return { fromHost, send, events, dataDir, host };
 }

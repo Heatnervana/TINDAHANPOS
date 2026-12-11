@@ -64,6 +64,8 @@ export interface StartProblem {
   reason:
     | 'storeMissing'
     | 'configUnreadable'
+    | 'busy'
+    | 'diskFull'
     | 'unwritable'
     | 'unreadable'
     | 'integrity'
@@ -72,7 +74,8 @@ export interface StartProblem {
     | 'storeMismatch'
     | 'diskSpace'
     | 'snapshot'
-    | 'migration';
+    | 'migration'
+    | 'startFailed';
   storeFile?: string;
   snapshotPath?: string;
   freeBytesNeeded?: number;
@@ -81,7 +84,8 @@ export interface StartProblem {
 }
 
 export interface AppStatus {
-  mode: 'noStore' | 'ready' | 'training' | 'recovery' | 'refused' | 'upgradeFailed';
+  /** `starting`: the store is being opened (and upgraded, after an app update). */
+  mode: 'starting' | 'noStore' | 'ready' | 'training' | 'recovery' | 'refused' | 'upgradeFailed';
   store?: { storeId: string; kind: 'real' | 'training'; businessName: string };
   appVersion: string;
   schemaVersion: number | null;

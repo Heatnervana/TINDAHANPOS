@@ -1,5 +1,7 @@
-// T045, T047, T049: the startup sequence (architecture §6.2; spec US6). Every outcome other than
-// "ready" leaves the store file byte-identical.
+// T045, T047, T049: the startup sequence (architecture §6.2; spec US6). Every outcome decided before
+// the migration leaves the store file and its WAL byte-identical (review 12: the WAL is checked too,
+// since a write there would not show in store.db). A failed migration leaves the data at the old
+// version; closing may merge a WAL left by the last run into the file (review 11).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -23,7 +25,13 @@ import {
 } from '@tindahanpos/store-sqlite';
 import { describe, expect, it } from 'vitest';
 import { loadFixtureStore } from '../../../tools/fixtures/load.ts';
-import { pruneSnapshots, startStore, verifyMachineAudit, type StartOptions } from '../src/index.ts';
+import {
+  pruneSnapshots,
+  startStore,
+  upgradeNeededBytes,
+  verifyMachineAudit,
+  type StartOptions,
+} from '../src/index.ts';
 import { onCleanup, tempDir } from './helpers.ts';
 import { boot } from './host-harness.ts';
 import { fakeClock } from './store-fixture.ts';
@@ -31,7 +39,12 @@ import { fakeClock } from './store-fixture.ts';
 const DATASET = { seed: 7, auditEntries: 1500, endUtc: '2026-12-01T00:00:00.000Z' };
 const GB = 1024 ** 3;
 
-const hashOf = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const sha = (f: string) => createHash('sha256').update(readFileSync(f)).digest('hex');
+/** The store file and its WAL (an empty or missing WAL counts as none). */
+const hashOf = (file: string) => {
+  const wal = `${file}-wal`;
+  return `${sha(file)}:${existsSync(wal) && statSync(wal).size > 0 ? sha(wal) : '-'}`;
+};
 
 /** A real store at schema version 1 (the release before this one), under <root>/stores/<id>/. */
 function v1Store(root = tempDir()) {
@@ -150,10 +163,10 @@ describe('upgrade at startup (AC-601, T049)', () => {
     const { file, dir } = v1Store();
     const hash = hashOf(file);
     const size = statSync(file).size;
-    const outcome = await start(file, { freeBytes: () => size }); // needs 2.2 × the store
+    const outcome = await start(file, { freeBytes: () => size }); // needs ≥ 2.2 × the store
     expect(outcome).toMatchObject({ kind: 'upgradeFailed', problem: { reason: 'diskSpace' } });
     const needed = outcome.kind === 'upgradeFailed' ? outcome.problem.freeBytesNeeded : 0;
-    expect(needed).toBe(Math.ceil((size * 22) / 10) - size);
+    expect(needed).toBe(upgradeNeededBytes(size) - size);
     expect(existsSync(path.join(dir, 'snapshots'))).toBe(false);
     expect(hashOf(file)).toBe(hash);
   });

@@ -1,6 +1,7 @@
 // T050: what the owner sees when the store is not opened (recovery, refused, upgradeFailed; spec
-// US6, AC-602–AC-604). Each screen says what happened, that the data was not changed, where the
-// files are, and what to do next. Restoring a backup is US5; until then the next step is support.
+// US6, AC-602–AC-604). Each screen says what happened, that the data was not changed (only where
+// that is true: not after an app fault), where the files are, and what to do next. Restoring a
+// backup is US5; until then the next step is support.
 import type { ReactNode } from 'react';
 import type { AppStatus, StartProblem } from '../../lib/pos.ts';
 import { Screen } from '../../ui/controls.tsx';
@@ -38,6 +39,42 @@ function explain(p: StartProblem | undefined, status: AppStatus): Explained {
         what: 'The settings file that says which store this PC uses cannot be read.',
         next: ['Ask your support person to check the TindahanPOS data folder.'],
       };
+    case 'busy':
+      return {
+        what: 'Another program is using the store file, so TindahanPOS could not open it.',
+        next: [
+          'Close programs that may have the file open, such as a backup or file-sync program.',
+          'Then close TindahanPOS and open it again.',
+          'Do not delete, move or replace the store file.',
+          SUPPORT,
+        ],
+      };
+    case 'diskFull':
+      return {
+        what: 'The disk is full, so TindahanPOS could not open the store.',
+        next: [
+          'Free some space on this drive (empty the Recycle Bin, or move photos and videos).',
+          'Then close TindahanPOS and open it again.',
+        ],
+      };
+    case 'startFailed':
+      return p.toVersion !== undefined
+        ? {
+            what: (
+              <>
+                The update to data version {p.toVersion} finished, but TindahanPOS could not start
+                the store afterwards.
+              </>
+            ),
+            next: [
+              'Close TindahanPOS and open it again.',
+              'If it fails again, call your support person and give them the safety copy location below. It holds your store as it was before the update.',
+            ],
+          }
+        : {
+            what: 'TindahanPOS could not start the store. This is a fault in the app.',
+            next: ['Close TindahanPOS and open it again.', SUPPORT],
+          };
     case 'unwritable':
       return {
         what: 'Windows does not let TindahanPOS save to the store folder, so it was not opened.',
@@ -149,9 +186,11 @@ export function StoreProblem({ status, mode }: { status: AppStatus; mode: Proble
         className="flex flex-col gap-6"
       >
         <p>{what}</p>
-        <p className="rounded-control bg-paper-2 px-4 py-3" data-testid="data-safe">
-          TindahanPOS did not change or delete anything in your store.
-        </p>
+        {p?.reason !== 'startFailed' && (
+          <p className="rounded-control bg-paper-2 px-4 py-3" data-testid="data-safe">
+            TindahanPOS did not change or delete anything in your store.
+          </p>
+        )}
         <section aria-labelledby="next-steps" className="flex flex-col gap-2">
           <h2 id="next-steps" className="font-semibold">
             What to do next

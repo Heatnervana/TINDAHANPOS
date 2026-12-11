@@ -9,6 +9,7 @@ import { RecoveryCode } from '../features/setup/RecoveryCode.tsx';
 import { SetupWizard } from '../features/setup/SetupWizard.tsx';
 import { TrainingBanner } from '../features/setup/TrainingBanner.tsx';
 import { DiskBanner } from '../features/startup/DiskBanner.tsx';
+import { Starting } from '../features/startup/Starting.tsx';
 import { StoreProblem } from '../features/startup/StoreProblem.tsx';
 import { Welcome } from '../features/setup/Welcome.tsx';
 import { UsersScreen, type MeChange } from '../features/users/UsersScreen.tsx';
@@ -27,6 +28,7 @@ import { sessionNotice } from '../lib/session-notice.ts';
 import { Button, Screen } from '../ui/controls.tsx';
 
 const MODE_TEXT: Record<AppStatus['mode'], string> = {
+  starting: 'Opening the store',
   noStore: 'No store set up yet',
   ready: 'Store ready',
   training: 'Training store',
@@ -37,9 +39,14 @@ const MODE_TEXT: Record<AppStatus['mode'], string> = {
 
 /** R-6: at most one session.touch per 15 s while someone is working. */
 const HEARTBEAT_MS = 15_000;
+/** How often the window asks again while the store is opening. */
+const STARTING_POLL_MS = 1_000;
+/** How long a first status query may keep timing out before the window reports the service down. */
+const STARTUP_PATIENCE_MS = 15 * 60_000;
 
 type View =
   | { kind: 'loading' }
+  | { kind: 'opening' }
   | { kind: 'unavailable'; text: string }
   | { kind: 'status'; status: AppStatus }
   | { kind: 'setup' }
@@ -113,21 +120,52 @@ export function App() {
     [showStatus],
   );
 
+  // The first status query. While the service opens the store, a step can hold it for longer than
+  // a request may wait (review 3): a timeout at start shows "Opening the store" and asks again.
   useEffect(() => {
     let live = true;
-    void query<AppStatus>('app.status').then((r) => {
-      if (!live) return;
-      setStatus(r.ok ? r.result : null);
-      setView(
-        r.ok
-          ? { kind: 'status', status: r.result }
-          : { kind: 'unavailable', text: errorText(r.error) },
-      );
-    });
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const since = Date.now();
+    const ask = () =>
+      void query<AppStatus>('app.status').then((r) => {
+        if (!live) return;
+        if (
+          !r.ok &&
+          r.error.code === 'SERVICE_UNAVAILABLE' &&
+          Date.now() - since < STARTUP_PATIENCE_MS
+        ) {
+          setView({ kind: 'opening' });
+          retry = setTimeout(ask, STARTING_POLL_MS);
+          return;
+        }
+        setStatus(r.ok ? r.result : null);
+        setView(
+          r.ok
+            ? { kind: 'status', status: r.result }
+            : { kind: 'unavailable', text: errorText(r.error) },
+        );
+      });
+    ask();
     return () => {
       live = false;
+      if (retry) clearTimeout(retry);
     };
   }, []);
+
+  // While the store opens (an upgrade can take minutes), ask again every second (review 3).
+  const starting = status?.mode === 'starting';
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setInterval(() => {
+      void query<AppStatus>('app.status').then((r) => {
+        if (r.ok && r.result.mode !== 'starting') {
+          setStatus(r.result);
+          setView({ kind: 'status', status: r.result });
+        }
+      });
+    }, STARTING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [starting]);
 
   // AC-606: the service sends disk.state when the margin changes (and to a window that connects);
   // a status query also carries it.
@@ -260,6 +298,8 @@ export function App() {
     switch (view.kind) {
       case 'loading':
         return <main className="flex-1" aria-busy="true" />;
+      case 'opening':
+        return <Starting />;
       case 'unavailable':
         return (
           <Screen title="TindahanPOS">
@@ -300,6 +340,8 @@ export function App() {
 
   function statusView(s: AppStatus) {
     switch (s.mode) {
+      case 'starting':
+        return <Starting />;
       case 'noStore':
         return <Welcome onSetUp={() => setView({ kind: 'setup' })} onTrainingOpened={showStatus} />;
       case 'ready':

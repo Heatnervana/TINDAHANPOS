@@ -104,21 +104,35 @@ export class MachineAuditLog {
 }
 
 export type MachineAuditCheck =
-  { ok: true; entries: number } | { ok: false; entries: number; firstBadLine: number };
+  | { ok: true; entries: number; tornLines: number[] }
+  | { ok: false; entries: number; tornLines: number[]; firstBadLine: number };
 
-/** Verifies the chain. `entries` counts complete entries; `firstBadLine` is 1-based. */
+/**
+ * Verifies the chain. `entries` counts complete entries. `tornLines` (1-based) are lines a power cut
+ * cut short: kept as evidence, and skipped, as append() does, so the chain is still checked across
+ * them (review 5). Only the start of the next expected entry (`{"seq":N,...` cut off) counts as torn;
+ * any other unreadable line, an inserted one included, breaks the chain. `firstBadLine` (1-based) is
+ * the first line that breaks it: garbage, an edited or moved entry, or one with an entry before it
+ * removed. As with any hash chain without an outside anchor, removing or cutting entries at the very
+ * end cannot be told apart from a power cut there.
+ */
 export function verifyMachineAudit(file: string): MachineAuditCheck {
-  if (!existsSync(file)) return { ok: true, entries: 0 };
+  if (!existsSync(file)) return { ok: true, entries: 0, tornLines: [] };
   const lines = readFileSync(file, 'utf8').split('\n');
   if (lines.at(-1) === '') lines.pop();
   let prev = GENESIS;
   let seq = 0;
   let entries = 0;
+  const tornLines: number[] = [];
   let firstBadLine: number | null = null;
   lines.forEach((line, i) => {
     const e = parse(line);
     if (!e) {
-      firstBadLine ??= i + 1;
+      const head = `{"seq":${seq + 1},`;
+      const torn = line.length > 0 && (head.startsWith(line) || line.startsWith(head));
+      if (firstBadLine !== null) return; // past a break, nothing more is judged
+      if (torn) tornLines.push(i + 1);
+      else firstBadLine = i + 1;
       return;
     }
     entries++;
@@ -131,5 +145,7 @@ export function verifyMachineAudit(file: string): MachineAuditCheck {
     prev = hash;
     seq = e.seq;
   });
-  return firstBadLine === null ? { ok: true, entries } : { ok: false, entries, firstBadLine };
+  return firstBadLine === null
+    ? { ok: true, entries, tornLines }
+    : { ok: false, entries, tornLines, firstBadLine };
 }

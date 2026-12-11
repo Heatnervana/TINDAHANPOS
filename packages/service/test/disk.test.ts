@@ -51,8 +51,11 @@ describe('DiskMonitor', () => {
     expect(reads()).toBe(2);
   });
 
-  it('requires 2.2 × DB free before a migration snapshot', () => {
-    expect(monitor(220 * MB, 100 * MB).m.snapshotShortfallBytes()).toBe(0);
-    expect(monitor(200 * MB, 100 * MB).m.snapshotShortfallBytes()).toBe(20 * MB);
+  it('an upgrade needs the snapshot, the critical margin and room for its own writes (review 6)', () => {
+    // 100 MB store: snapshot 100 + critical max(100, 120) + writes max(10, 10) = 230 MB.
+    expect(monitor(230 * MB, 100 * MB).m.snapshotShortfallBytes()).toBe(0);
+    expect(monitor(200 * MB, 100 * MB).m.snapshotShortfallBytes()).toBe(30 * MB);
+    // 10 MB store: the 100 MB critical floor dominates: 10 + 100 + 10 = 120 MB.
+    expect(monitor(100 * MB, 10 * MB).m.snapshotShortfallBytes()).toBe(20 * MB);
   });
 });
