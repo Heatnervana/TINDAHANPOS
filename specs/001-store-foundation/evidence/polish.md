@@ -119,4 +119,4 @@ After the faster chain check (T071), the review fixes and the till key fix:
 - `npm run verify`: 665 tests; 1 failed (auth lockout test, 20 s timeout under full-suite load, the known flake in handoff item 6), and the file passed alone (21 passed). Other checks clean.
 - `npm run e2e`: the first run had 1 failure, `s2-scpwd` (F8 did nothing). It failed 2 of 3 times alone. Cause: the till's F8/F9 listener was re-registered in a `useEffect`, after paint, so F8 pressed just after a scan reached the old listener, with an empty cart. That race predates this work (TillScreen.tsx was unchanged). **Fixed** with `useLayoutEffect`; then 6 of 6 alone, and the full suite 29 passed.
 - Perf harness, run 3: passed (above).
-- `npm run fault` was not rerun after these changes. The startup and chain changes are covered by the unit and e2e tests above.
+- `npm run fault`, rerun after these changes: 38 passed (590 s).
