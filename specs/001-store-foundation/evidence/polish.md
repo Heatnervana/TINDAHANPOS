@@ -61,7 +61,20 @@ Harness in two steps (Vitest builds the store because the migrations are importe
 1. `TPOS_PERF_ROOT=<folder> npx vitest run --config vitest.perf.config.ts perf/s1-fixture --silent=false` (from the repo root) builds a store with **250,000 chained audit entries** (137 MiB, tools/fixtures) and an owner with a synthetic password, and times the startup checks on it.
 2. `TPOS_PERF_ROOT=<folder> npx playwright test -c playwright.perf.config.ts` (in tests/e2e): 5 cold starts to the sign-in screen, 10 unlocks, and 199 round trips each of `settings.update`, `auth.listUsers` and `audit.query` through the preload bridge.
 
-Results are recorded below the decision note.
+Results (store with 250,000 audit entries, 137 MiB):
+
+| Measure | Run 1 (review agents running) | Run 2 (quiet PC) | Target |
+|---|---|---|---|
+| Cold start to sign-in, 5 starts | p50 4,012 ms, max 10,957 ms | 17,099 / 4,233 / 5,168 / 4,835 / 3,955 ms | SC-002: < 5 s (ENV-B) |
+| Unlock, 10 times | p50 221 ms, max 838 ms | p50 234 ms, max 344 ms | < 1 s |
+| `settings.update` round trip, 199 | p95 6.9 ms | p95 12.9 ms, max 21.9 ms | p95 < 50 ms |
+| `auth.listUsers`, 199 | p95 2.4 ms | p95 2.1 ms | p95 < 50 ms |
+| `audit.query` first page, 199 | p95 4.2 ms | p95 3.5 ms, max 6.3 ms | p95 < 50 ms |
+
+Startup checks timed alone on the same store (3 runs, while other work ran): `quick_check` 2.8–4.0 s; whole-chain check 4.1–4.9 s; the last 1,000 entries 14–93 ms.
+
+**Finding: SC-002 is not met on the dev PC**, and ENV-B is slower. The first start after the file was out of memory took 17 s. Almost all of it is the two checks that run before the store opens: the integrity check and the check of the **whole** audit chain, which `contracts/commands.md` requires at every start (`research.md` had said incremental; this conflict was already noted in us4-audit.md). The commands themselves are far inside their targets. Changing the checks changes an accepted contract, so it is left for the owner; the perf test stays red until then.
+
 
 ## T072 SC-003 combined report: partial
 [sc-003.md](sc-003.md): every process-kill harness and its result. SC-003 itself (power-off) and SPK-03 are not run; T072 stays open.

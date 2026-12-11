@@ -9,7 +9,7 @@
   - Most of T070: 9 accessibility findings fixed, a token contrast test, a new `field` border token in DESIGN.md, and an e2e test.
   - Evidence: [polish.md](../specs/001-store-foundation/evidence/polish.md).
 - **Partly done**:
-  - T071, the dev-PC timings. **SC-002 is not met with 250,000 audit entries**: cold start reaches about 11 s, because `quick_check` (about 3 s) and the whole-chain check (about 4–5 s) run at every start. Fixing it changes the accepted contract ("verify the whole chain at start"), so **the owner must decide**: check in the background after opening, check incrementally from a checkpoint, or relax SC-002.
+  - T071, the dev-PC timings. **SC-002 is not met with 250,000 audit entries**: cold start reaches 11–17 s (the first start after the file is out of memory is the slowest), because `quick_check` (about 3 s) and the whole-chain check (about 4–5 s) run at every start. Fixing it changes the accepted contract ("verify the whole chain at start"), so **the owner must decide**: check in the background after opening, check incrementally from a checkpoint, or relax SC-002.
   - T072: [sc-003.md](../specs/001-store-foundation/evidence/sc-003.md).
 - **Needs the owner**:
   - an OK to add the dev dependency `@axe-core/playwright` (T070);
