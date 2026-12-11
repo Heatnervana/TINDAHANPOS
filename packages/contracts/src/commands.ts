@@ -125,6 +125,7 @@ const payloads = {
     page: z.number().int().min(0),
     approvalId: uuidV7.optional(),
   }),
+  'audit.people': empty,
   'audit.export': z.strictObject({ filter: auditFilter, destinationPath: filePath }),
   'audit.verifyChain': empty,
   'backup.now': z.strictObject({ destinationDir: filePath }),
@@ -263,6 +264,9 @@ const results = {
     entries: z.array(auditEntry),
     nextPage: z.number().int().optional(),
   }),
+  'audit.people': z.array(
+    z.strictObject({ userId: uuidV7, displayName: z.string(), role, active: z.boolean() }),
+  ),
   'audit.export': z.strictObject({ path: z.string(), count: z.number().int() }),
   'audit.verifyChain': z.strictObject({
     ok: z.boolean(),

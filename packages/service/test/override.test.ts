@@ -185,12 +185,23 @@ describe('deny and cancel (AC-302)', () => {
       status: 'ok',
     });
     expect(entries('override.cancelled')).toEqual([
-      expect.objectContaining({ actor_user_id: ids.cashier, target: IDLE }),
+      expect.objectContaining({ actor_user_id: ids.cashier, target: IDLE, result: 'cancelled' }),
     ]);
   });
 
+  it('a cancel for something that cannot be approved is refused and writes nothing (review 6/7 #4)', () => {
+    const { fx, cashier, entries } = setup();
+    expect(
+      fx.w('override.cancel', { operation: 'settings.update', target: 'user:someone' }, cashier),
+    ).toMatchObject({ error: { code: 'VALIDATION' } });
+    expect(fx.w('override.cancel', { operation: 'x', target: IDLE }, cashier)).toMatchObject({
+      error: { code: 'VALIDATION' },
+    });
+    expect(entries('override.cancelled')).toEqual([]);
+  });
+
   it('an action a manager may not approve for a cashier is refused at the request', () => {
-    const { fx, ask, approvals } = setup();
+    const { ask, approvals, entries } = setup();
     const business = { name: 'New name', address: 'Somewhere' };
     expect(ask({ business }, undefined, undefined, { target: 'business' })).toMatchObject({
       error: { code: 'VALIDATION' },
@@ -199,7 +210,11 @@ describe('deny and cancel (AC-302)', () => {
       ask({ idleLockMinutes: 7 }, undefined, undefined, { operation: 'user.create' }),
     ).toMatchObject({ error: { code: 'VALIDATION' } });
     expect(approvals()).toEqual([]);
-    expect(fx.snapshot()).toBeTruthy();
+    // Each refusal is audited with its code (review 6/7 #5).
+    expect(entries('override.denied').map((e) => JSON.parse(e['detail_json'] ?? '{}'))).toEqual([
+      expect.objectContaining({ operation: 'settings.update', why: 'VALIDATION' }),
+      expect.objectContaining({ operation: 'user.create', why: 'VALIDATION' }),
+    ]);
   });
 });
 
@@ -243,6 +258,35 @@ describe('one operation, once, within 60 s (AC-303)', () => {
     // Still unused: the right request works.
     expect(fx.w('settings.update', { idleLockMinutes: 7, approvalId }, cashier)).toMatchObject({
       status: 'ok',
+    });
+  });
+
+  it('every refused use of an approval is audited (review 6/7 #0)', () => {
+    const { fx, ids, cashier, ask, approvalIdOf, entries } = setup();
+    const approvalId = approvalIdOf(ask({ idleLockMinutes: 7 }));
+    const bogus = newUuidV7();
+    fx.w('settings.update', { idleLockMinutes: 7, approvalId: bogus }, cashier);
+    fx.w('settings.update', { idleLockMinutes: 9, approvalId }, cashier);
+    fx.w('settings.update', { idleLockMinutes: 7, approvalId }, cashier); // ok
+    fx.w('settings.update', { idleLockMinutes: 7, approvalId }, cashier); // used
+    const denials = entries('permission.denied').map((e) => ({
+      actor: e['actor_user_id'],
+      ...(JSON.parse(e['detail_json'] ?? '{}') as Record<string, unknown>),
+    }));
+    expect(denials).toEqual([
+      expect.objectContaining({ actor: ids.cashier, why: 'APPROVAL_INVALID', approvalId: bogus }),
+      expect.objectContaining({ why: 'APPROVAL_INVALID', approvalId }),
+      expect.objectContaining({ why: 'APPROVAL_USED', approvalId }),
+    ]);
+  });
+
+  it('the 60 s run on the service clock: setting the PC clock back does not extend them (review 6/7 #3)', () => {
+    const { fx, cashier, ask, approvalIdOf } = setup();
+    const approvalId = approvalIdOf(ask({ idleLockMinutes: 7 }));
+    fx.clock.advance(61_000);
+    fx.clock.jumpWall(-3_600_000); // an hour back: by the wall clock the approval is fresh again
+    expect(fx.w('settings.update', { idleLockMinutes: 7, approvalId }, cashier)).toMatchObject({
+      error: { code: 'APPROVAL_EXPIRED' },
     });
   });
 

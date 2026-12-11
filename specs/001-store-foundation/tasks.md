@@ -171,18 +171,18 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 
 ## Phase 8: User Story 7 - Back up now (P2)
 
-- [ ] T060 [P] [US7] Tests in `packages/store-sqlite/test/backup.test.ts`: backup under concurrent writes is verified (AC-701); destination removed, full or read-only leaves no final-named partial file (AC-702; research R-10); cashier refused (AC-703) (data-model.md `backup_record.verified`)
-- [ ] T061 [P] [US7] Fault test in `tools/fault/backup.fault.ts`: kill during backup ×20 (SC-003)
-- [ ] T062 [US7] `packages/store-sqlite/src/backup.ts` (shared with T049) and the `backup.now` command
-- [ ] T063 [US7] Renderer backup screen with a folder picker (main-process dialog), progress, result path and size
+- [x] T060 [P] [US7] Tests in `packages/store-sqlite/test/backup.test.ts`: backup under concurrent writes is verified (AC-701); destination removed, full or read-only leaves no final-named partial file (AC-702; research R-10); cashier refused (AC-703) (data-model.md `backup_record.verified`) — ✅ [evidence](evidence/us7-backup.md)
+- [x] T061 [P] [US7] Fault test in `tools/fault/backup.fault.ts`: kill during backup ×20 (SC-003) — ✅ [evidence](evidence/us7-backup.md)
+- [x] T062 [US7] `packages/store-sqlite/src/backup.ts` (shared with T049) and the `backup.now` command — ✅ [evidence](evidence/us7-backup.md)
+- [x] T063 [US7] Renderer backup screen with a folder picker (main-process dialog), progress, result path and size — ✅ [evidence](evidence/us7-backup.md)
 
 ---
 
 ## Phase 9: User Story 5 - Owner recovery (P2)
 
-- [ ] T064 [P] [US5] Tests in `packages/service/test/recovery.test.ts`: AC-501 (new code issued, old one invalid; data-model.md `recovery_code.consumed_utc`, `recovery_code.code_hash`), AC-502 (delay; `recovery_code.failed_count`, `recovery_code.locked_until_utc`), AC-504 re-issue; no code or token in `operation_result` (contracts § redaction)
-- [ ] T065 [US5] `auth.recoverOwner`, `auth.reissueRecoveryCode` commands
-- [ ] T066 [US5] Renderer "Forgot owner password" flow, including the AC-503 guidance text
+- [x] T064 [P] [US5] Tests in `packages/service/test/recovery.test.ts`: AC-501 (new code issued, old one invalid; data-model.md `recovery_code.consumed_utc`, `recovery_code.code_hash`), AC-502 (delay; `recovery_code.failed_count`, `recovery_code.locked_until_utc`), AC-504 re-issue; no code or token in `operation_result` (contracts § redaction) — ✅ [evidence](evidence/us5-recovery.md)
+- [x] T065 [US5] `auth.recoverOwner`, `auth.reissueRecoveryCode` commands — ✅ [evidence](evidence/us5-recovery.md)
+- [x] T066 [US5] Renderer "Forgot owner password" flow, including the AC-503 guidance text — ✅ [evidence](evidence/us5-recovery.md)
 
 ---
 

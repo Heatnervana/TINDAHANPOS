@@ -99,7 +99,9 @@ describe('upgrade at startup (AC-601, T049)', () => {
     expect(upgraded).toMatchObject({ fromVersion: 1, toVersion: MIGRATIONS.length });
     const snapshot = upgraded?.snapshotPath ?? '';
     expect(path.dirname(snapshot)).toBe(path.join(dir, 'snapshots'));
-    expect(path.basename(snapshot)).toMatch(/^pre-migration-1-2-\d{8}T\d{6}Z\.db$/);
+    expect(path.basename(snapshot)).toMatch(
+      new RegExp(`^pre-migration-1-${MIGRATIONS.length}-\\d{8}T\\d{6}Z\\.db$`),
+    );
 
     // The snapshot is complete and still at the old version.
     const snap = openStore(snapshot, { readonly: true });

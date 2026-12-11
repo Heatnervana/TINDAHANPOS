@@ -68,6 +68,29 @@ export function toFilter(form: Form): Filter {
   };
 }
 
+interface Person {
+  userId: string;
+  displayName: string;
+  active: boolean;
+}
+
+/** The filter in words, as the approving manager reads it ("from 2026-12-04 to 2026-12-10, …"). */
+export function describeFilter(form: Form, people: Person[]): string {
+  const days =
+    form.fromDate && form.toDate
+      ? `from ${form.fromDate} to ${form.toDate}`
+      : form.fromDate
+        ? `from ${form.fromDate} on`
+        : form.toDate
+          ? `up to ${form.toDate}`
+          : 'all dates';
+  const who = form.userId
+    ? (people.find((p) => p.userId === form.userId)?.displayName ?? 'one person')
+    : 'anyone';
+  const what = form.event ? (EVENT_TEXT[form.event] ?? form.event) : 'anything';
+  return `${days}; person: ${who}; what happened: ${what}`;
+}
+
 /** 2026-12-10T09:05:00.000+08:00 → 2026-12-10 09:05:00 */
 export const shownTime = (businessTime: string) => businessTime.slice(0, 19).replace('T', ' ');
 
@@ -93,7 +116,7 @@ export function AuditScreen({
   }));
   const today = initial.toDate;
   const [form, setForm] = useState<Form>(initial);
-  const [users, setUsers] = useState<UserSummary[]>([]);
+  const [users, setUsers] = useState<Person[]>([]);
   const [shown, setShown] = useState<{ filter: Filter; approvalId?: string } | null>(null);
   const [page, setPage] = useState(0);
   const [result, setResult] = useState<{
@@ -102,16 +125,24 @@ export function AuditScreen({
     key: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState<Filter | null>(null);
+  const [asking, setAsking] = useState<{ filter: Filter; text: string } | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportIntent] = useState(() => new Intent());
 
+  // Owners and managers can filter by anyone in the history, deactivated people too; a cashier
+  // asking a manager picks from the active people (review 6/7).
   useEffect(() => {
-    void query<UserSummary[]>('auth.listUsers').then((r) => {
-      if (r.ok) setUsers(r.result);
-    });
-  }, []);
+    if (viewer) {
+      void query<Person[]>('audit.people').then((r) => {
+        if (r.ok) setUsers(r.result);
+      });
+    } else {
+      void query<UserSummary[]>('auth.listUsers').then((r) => {
+        if (r.ok) setUsers(r.result.map((u) => ({ ...u, active: true })));
+      });
+    }
+  }, [viewer]);
 
   const loads = useRef(0);
   /** Loads one page. State changes only after the answer, so a later load wins. */
@@ -149,7 +180,7 @@ export function AuditScreen({
     setNote(null);
     const filter = toFilter(form);
     if (viewer) void load({ filter }, 0);
-    else setAsking(filter);
+    else setAsking({ filter, text: describeFilter(form, users) });
   }
 
   async function exportFile() {
@@ -200,61 +231,67 @@ export function AuditScreen({
 
   return (
     <Screen title="Audit history" wide>
-      <form
-        className="grid grid-cols-2 gap-4 md:grid-cols-4"
-        onSubmit={apply}
-        aria-label="Filter"
-        noValidate
-      >
-        <TextField label="From (Manila date)" type="date" max={today} {...field('fromDate')} />
-        <TextField label="To (Manila date)" type="date" max={today} {...field('toDate')} />
-        <Select label="Person" {...field('userId')} testId="audit-user">
-          <option value="">Anyone</option>
-          {users.map((u) => (
-            <option key={u.userId} value={u.userId}>
-              {u.displayName}
-            </option>
-          ))}
-        </Select>
-        <Select label="What happened" {...field('event')} testId="audit-event">
-          <option value="">Anything</option>
-          {Object.entries(EVENT_TEXT).map(([code, text]) => (
-            <option key={code} value={code}>
-              {text}
-            </option>
-          ))}
-        </Select>
-        <div className="col-span-2 flex flex-wrap gap-3 md:col-span-4">
-          <Button type="submit" data-testid="audit-show">
-            {viewer ? 'Show' : 'Ask a manager to show'}
-          </Button>
-          {can('audit.export') && (
-            <Button variant="secondary" onClick={() => void exportFile()} disabled={busy || !shown}>
-              Export to a file…
+      <form onSubmit={apply} aria-label="Filter" noValidate>
+        {/* Locked while a manager is asked: the approval covers the filter shown to them. */}
+        <fieldset
+          disabled={asking !== null}
+          className="grid grid-cols-2 gap-4 md:grid-cols-4"
+          data-testid="audit-filter"
+        >
+          <TextField label="From (Manila date)" type="date" max={today} {...field('fromDate')} />
+          <TextField label="To (Manila date)" type="date" max={today} {...field('toDate')} />
+          <Select label="Person" {...field('userId')} testId="audit-user">
+            <option value="">Anyone</option>
+            {users.map((u) => (
+              <option key={u.userId} value={u.userId}>
+                {u.active ? u.displayName : `${u.displayName} (turned off)`}
+              </option>
+            ))}
+          </Select>
+          <Select label="What happened" {...field('event')} testId="audit-event">
+            <option value="">Anything</option>
+            {Object.entries(EVENT_TEXT).map(([code, text]) => (
+              <option key={code} value={code}>
+                {text}
+              </option>
+            ))}
+          </Select>
+          <div className="col-span-2 flex flex-wrap gap-3 md:col-span-4">
+            <Button type="submit" data-testid="audit-show">
+              {viewer ? 'Show' : 'Ask a manager to show'}
             </Button>
-          )}
-          {viewer && (
-            <Button
-              variant="secondary"
-              onClick={() => void check()}
-              disabled={busy}
-              data-testid="audit-check"
-            >
-              Check for changes
-            </Button>
-          )}
-        </div>
+            {can('audit.export') && (
+              <Button
+                variant="secondary"
+                onClick={() => void exportFile()}
+                disabled={busy || !shown}
+              >
+                Export to a file…
+              </Button>
+            )}
+            {viewer && (
+              <Button
+                variant="secondary"
+                onClick={() => void check()}
+                disabled={busy}
+                data-testid="audit-check"
+              >
+                Check for changes
+              </Button>
+            )}
+          </div>
+        </fieldset>
       </form>
 
       {asking && (
         <AskManager
           operation="audit.query"
           target="audit"
-          payload={{ ...asking, page: 0 }}
-          what="Show the audit history for this filter"
+          payload={{ ...asking.filter, page: 0 }}
+          what={`Show the audit history: ${asking.text}`}
           requesterId={me.user.userId}
           onApproved={(approvalId) => {
-            void load({ filter: asking, approvalId }, 0);
+            void load({ filter: asking.filter, approvalId }, 0);
             setAsking(null);
           }}
           onCancelled={() => setAsking(null)}
@@ -276,13 +313,30 @@ export function AuditScreen({
         </p>
       )}
       {result && shown && (
-        <Entries
-          key={result.key}
-          entries={result.entries}
-          page={page}
-          hasNext={result.nextPage !== undefined}
-          onPage={(at) => void load(shown, at)}
-        />
+        <div className="flex flex-col gap-3">
+          {/* A new page remounts the table (first row active again), not the paging buttons, so
+              keyboard focus stays on the button that was pressed (review 6/7). */}
+          <Entries key={result.key} entries={result.entries} />
+          {result.entries.length > 0 && (
+            <div className="flex items-center gap-3">
+              <Button
+                variant="secondary"
+                disabled={page === 0}
+                onClick={() => void load(shown, page - 1)}
+              >
+                Earlier entries
+              </Button>
+              <span className="text-label text-muted tabular-nums">Page {page + 1}</span>
+              <Button
+                variant="secondary"
+                disabled={result.nextPage === undefined}
+                onClick={() => void load(shown, page + 1)}
+              >
+                Later entries
+              </Button>
+            </div>
+          )}
+        </div>
       )}
     </Screen>
   );
@@ -318,17 +372,7 @@ function Select({
   );
 }
 
-function Entries({
-  entries,
-  page,
-  hasNext,
-  onPage,
-}: {
-  entries: AuditEntry[];
-  page: number;
-  hasNext: boolean;
-  onPage: (page: number) => void;
-}) {
+function Entries({ entries }: { entries: AuditEntry[] }) {
   // A new page remounts this (key), so the first row is active again.
   const [active, setActive] = useState(0);
   const rows = useRef<Array<HTMLTableRowElement | null>>([]);
@@ -355,77 +399,66 @@ function Entries({
     return <p data-testid="audit-empty">Nothing was recorded for this filter.</p>;
   }
   return (
-    <div className="flex flex-col gap-3">
-      <table className="w-full border-collapse text-left text-label" data-testid="audit-table">
-        <caption className="sr-only">Audit entries, oldest first</caption>
-        <thead className="border-b border-ink">
-          <tr>
-            <th scope="col" className="py-2 pr-3 text-right">
-              #
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              Time (Manila)
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              Who
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              What happened
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              Approved by
-            </th>
-            <th scope="col" className="py-2 pr-3">
-              Reason
-            </th>
-            <th scope="col" className="py-2">
-              Result
-            </th>
+    <table className="w-full border-collapse text-left text-label" data-testid="audit-table">
+      <caption className="sr-only">Audit entries, oldest first</caption>
+      <thead className="border-b border-ink">
+        <tr>
+          <th scope="col" className="py-2 pr-3 text-right">
+            #
+          </th>
+          <th scope="col" className="py-2 pr-3">
+            Time (Manila)
+          </th>
+          <th scope="col" className="py-2 pr-3">
+            Who
+          </th>
+          <th scope="col" className="py-2 pr-3">
+            What happened
+          </th>
+          <th scope="col" className="py-2 pr-3">
+            Approved by
+          </th>
+          <th scope="col" className="py-2 pr-3">
+            Reason
+          </th>
+          <th scope="col" className="py-2">
+            Result
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((e, i) => (
+          <tr
+            key={e.seq}
+            ref={(el) => {
+              rows.current[i] = el;
+            }}
+            tabIndex={i === active ? 0 : -1}
+            onKeyDown={(ev) => move(ev, i)}
+            onFocus={() => setActive(i)}
+            className="border-b border-rule align-top focus:bg-accent-soft focus:outline-none"
+            data-testid="audit-row"
+          >
+            <td className="py-2 pr-3 text-right tabular-nums">{e.seq}</td>
+            <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
+              {shownTime(e.businessTime)}
+              {e.clockAnomaly && (
+                <span className="block text-warning-soft-ink">PC clock changed</span>
+              )}
+            </td>
+            <td className="py-2 pr-3">
+              {e.actorName ?? (e.actorUserId ? 'Unknown person' : 'TindahanPOS')}
+            </td>
+            <td className="py-2 pr-3">
+              {EVENT_TEXT[e.event] ?? e.event}
+              {e.target && <span className="block text-muted">{e.target}</span>}
+            </td>
+            <td className="py-2 pr-3">{e.approverName ?? ''}</td>
+            <td className="py-2 pr-3">{e.reason ?? ''}</td>
+            <td className="py-2">{RESULT_TEXT[e.result]}</td>
           </tr>
-        </thead>
-        <tbody>
-          {entries.map((e, i) => (
-            <tr
-              key={e.seq}
-              ref={(el) => {
-                rows.current[i] = el;
-              }}
-              tabIndex={i === active ? 0 : -1}
-              onKeyDown={(ev) => move(ev, i)}
-              onFocus={() => setActive(i)}
-              className="border-b border-rule align-top focus:bg-accent-soft focus:outline-none"
-              data-testid="audit-row"
-            >
-              <td className="py-2 pr-3 text-right tabular-nums">{e.seq}</td>
-              <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
-                {shownTime(e.businessTime)}
-                {e.clockAnomaly && (
-                  <span className="block text-warning-soft-ink">PC clock changed</span>
-                )}
-              </td>
-              <td className="py-2 pr-3">
-                {e.actorName ?? (e.actorUserId ? 'Unknown person' : 'TindahanPOS')}
-              </td>
-              <td className="py-2 pr-3">
-                {EVENT_TEXT[e.event] ?? e.event}
-                {e.target && <span className="block text-muted">{e.target}</span>}
-              </td>
-              <td className="py-2 pr-3">{e.approverName ?? ''}</td>
-              <td className="py-2 pr-3">{e.reason ?? ''}</td>
-              <td className="py-2">{RESULT_TEXT[e.result]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="flex items-center gap-3">
-        <Button variant="secondary" disabled={page === 0} onClick={() => onPage(page - 1)}>
-          Earlier entries
-        </Button>
-        <span className="text-label text-muted tabular-nums">Page {page + 1}</span>
-        <Button variant="secondary" disabled={!hasNext} onClick={() => onPage(page + 1)}>
-          Later entries
-        </Button>
-      </div>
-    </div>
+        ))}
+      </tbody>
+    </table>
   );
 }

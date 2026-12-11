@@ -2,16 +2,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Screen } from '../../ui/controls.tsx';
 
-export function RecoveryCode({ code, onDone }: { code: string; onDone: () => void }) {
+const SETUP_INTRO =
+  'If the owner password is ever forgotten, this code lets you set a new one. Write it on paper and keep it somewhere safe, away from this PC. Do not save it on the computer or a phone.';
+
+export function RecoveryCode({
+  code,
+  onDone,
+  title = 'Write down your recovery code',
+  intro = SETUP_INTRO,
+}: {
+  code: string;
+  onDone: () => void;
+  title?: string;
+  intro?: string;
+}) {
   const [saved, setSaved] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => box.current?.focus(), []);
   return (
-    <Screen title="Write down your recovery code">
-      <p>
-        If the owner password is ever forgotten, this code lets you set a new one. Write it on paper
-        and keep it somewhere safe, away from this PC. Do not save it on the computer or a phone.
-      </p>
+    <Screen title={title}>
+      <p>{intro}</p>
       <p
         className="rounded-well border border-rule bg-paper-2 px-4 py-5 text-center font-[Consolas,monospace] text-[28px] font-semibold tabular-nums text-ink"
         data-testid="recovery-code"

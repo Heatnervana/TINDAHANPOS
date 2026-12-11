@@ -97,6 +97,41 @@ describe('audit hash chain', () => {
     db.close();
   });
 
+  it('detects entries cut from the end, and a head moved back with them (review 6/7)', () => {
+    const { db, writer } = setup();
+    for (let i = 0; i < 5; i++)
+      writer.append({ event: 'auth.signin', result: 'ok', actorUserId: `u${i}` });
+    expect(verifyChain(db)).toMatchObject({ ok: true, lastSeq: 5 });
+    db.exec('drop trigger audit_entry_no_delete');
+    db.exec('delete from audit_entry where seq >= 4');
+    expect(verifyChain(db)).toMatchObject({ ok: false, lastSeq: 3, firstBadSeq: 4 });
+    // The head refuses to move back, and cannot be removed, while its triggers stand.
+    expect(() => db.exec('update audit_head set seq = 3')).toThrow(/forward/);
+    expect(() => db.exec('delete from audit_head')).toThrow(/forward/);
+    db.close();
+  });
+
+  it('detects the whole history removed', () => {
+    const { db, writer } = setup();
+    writer.append({ event: 'auth.signin', result: 'ok', actorUserId: 'u1' });
+    db.exec('drop trigger audit_entry_no_delete');
+    db.exec('delete from audit_entry');
+    expect(verifyChain(db)).toMatchObject({ ok: false, lastSeq: 0, firstBadSeq: 1 });
+    db.close();
+  });
+
+  it('detects the last entry replaced by a re-hashed one', () => {
+    const { db, writer } = setup();
+    for (let i = 0; i < 3; i++)
+      writer.append({ event: 'auth.signin', result: 'ok', actorUserId: `u${i}` });
+    db.exec('drop trigger audit_entry_no_delete');
+    db.exec('drop trigger audit_head_follow');
+    db.exec('delete from audit_entry where seq = 3');
+    writer.append({ event: 'auth.signin', result: 'ok', actorUserId: 'someone else' });
+    expect(verifyChain(db)).toMatchObject({ ok: false, firstBadSeq: 3 });
+    db.close();
+  });
+
   it('continues the chain across writer instances (restart)', () => {
     const { db, writer, clock } = setup();
     writer.append({ event: 'store.created', result: 'ok', actorUserId: null });

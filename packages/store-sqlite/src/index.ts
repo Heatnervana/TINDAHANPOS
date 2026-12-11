@@ -28,3 +28,10 @@ export {
   tableCounts,
   type SnapshotResult,
 } from './snapshot.ts';
+export {
+  backupNeededBytes,
+  backupStore,
+  BackupError,
+  type BackupFailure,
+  type BackupStep,
+} from './backup.ts';

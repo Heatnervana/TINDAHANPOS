@@ -15,11 +15,13 @@ import { authCommands } from './auth/commands.ts';
 import { Sessions } from './auth/sessions.ts';
 import { listUsersCommand, statusCommand, type AppStatus } from './commands/app-status.ts';
 import { auditCommands, recordStartupChain, type AuditIntegrity } from './commands/audit.ts';
+import { backupCommands } from './commands/backup.ts';
 import type { StoreDeps } from './commands/build-store.ts';
 import { overrideCommands } from './commands/override.ts';
 import { settingsCommands } from './commands/settings.ts';
 import { setupWhenReady } from './commands/setup.ts';
 import { trainingCommands, type TrainingCommandDeps } from './commands/training.ts';
+import { recoveryCommands } from './commands/recovery.ts';
 import { userCommands } from './commands/users.ts';
 
 export interface StoreRuntimeOptions {
@@ -100,10 +102,15 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     statusCommand(status),
     listUsersCommand,
     ...authCommands(sessions, deps.clock),
+    ...recoveryCommands(sessions, deps.clock),
     ...userCommands(sessions, deps.clock),
     ...settingsCommands(deps.clock),
     ...overrideCommands(deps.clock),
     ...auditCommands(deps.clock, kind, integrity),
+    ...backupCommands(deps.clock, kind, {
+      freeBytesAt: deps.freeBytesAt,
+      onStep: deps.onBackupStep,
+    }),
   ] as CommandHandler[];
   if (kind === 'real') {
     handlers.push(

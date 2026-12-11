@@ -56,6 +56,18 @@ export interface HandlerArgs<P> {
   audit: (entry: AuditInput) => void;
   /** Runs after the transaction commits (sessions in memory, events). Dropped when it rolls back. */
   onCommit: (fn: () => void) => void;
+  /** What the handler's `prepare` step produced (writes only); see CommandHandler.prepare. */
+  prepared?: Prepared;
+}
+
+/** The outcome of a `prepare` step: its value, or what it threw. */
+export type Prepared = { value: unknown } | { error: unknown };
+
+export interface PrepareArgs<P> {
+  db: Db;
+  payload: P;
+  type: string;
+  ctx: CallContext;
 }
 
 export interface CommandHandler<P = unknown, R = unknown> {
@@ -68,6 +80,14 @@ export interface CommandHandler<P = unknown, R = unknown> {
   execute: (args: HandlerArgs<P>) => R;
   /** What a replay returns instead of the live result. Required when the result holds a secret. */
   redact?: (result: R) => unknown;
+  /**
+   * Writes only: work that cannot run inside a transaction (a backup's VACUUM INTO). It runs after the
+   * replay and disk checks, before BEGIN, and must not write to the store; `execute` then gets its
+   * outcome as `prepared` and records the command (audit, rows, operation result) in the transaction
+   * as usual. It runs only for a valid payload and must check permissions itself without writing (a
+   * refusal is then audited by `execute`).
+   */
+  prepare?: (args: PrepareArgs<P>) => unknown;
 }
 
 export function defineCommand<P, R>(handler: CommandHandler<P, R>): CommandHandler<P, R> {
@@ -228,6 +248,20 @@ export function createBus(options: BusOptions): Bus {
     // Disk check happens before BEGIN and is not stored: the same opId may succeed once space is freed.
     options.disk?.assertWritable();
 
+    let prepared: Prepared | undefined;
+    if (handler.prepare) {
+      const valid = handler.payload.safeParse(rawPayload);
+      if (valid.success) {
+        try {
+          prepared = {
+            value: handler.prepare({ db, payload: valid.data, type: handler.type, ctx }),
+          };
+        } catch (e) {
+          prepared = { error: e };
+        }
+      }
+    }
+
     const store = (status: 'ok' | 'rejected', value: unknown) =>
       insertOp.run(
         opId,
@@ -268,6 +302,7 @@ export function createBus(options: BusOptions): Bus {
                 ctx,
                 audit: (entry) => audit.append({ ...entry, opId }),
                 onCommit: (fn) => after.push(fn),
+                ...(prepared ? { prepared } : {}),
               }) as unknown,
             };
           } catch (e) {

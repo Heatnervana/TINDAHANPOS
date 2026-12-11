@@ -55,11 +55,6 @@ const EXTRAS: Record<string, string> = {
 
 /** Codes whose command arrives with a later story of this slice. */
 const PENDING: Record<string, string> = {
-  'auth.recovery_used': 'US5, T065',
-  'auth.recovery_failed': 'US5, T065',
-  'auth.recovery_reissued': 'US5, T065',
-  'backup.created': 'US7, T062',
-  'backup.failed': 'US7, T062',
   'diag.bundle_exported': 'US8, T068',
 };
 

@@ -23,3 +23,6 @@ No red run of `override.test.ts` is recorded (the session's context was reset wh
 
 ## Audit approval (added in Phase 7)
 The `audit.query` approval (one filter, paged for 60 s, consumed as `read:<approvalId>`) is tested in `audit-query.test.ts` and `us4-audit.spec.ts`: see [us4-audit.md](us4-audit.md). T053 and T055 were ticked then.
+
+## Code review (2026-12-11)
+Findings S0, S1, S3, S4, S5, A1 and W2–W3 concern overrides; they are fixed and listed in [us4-audit.md](us4-audit.md#code-review-of-phases-6-and-7-2026-12-11-and-fixes).

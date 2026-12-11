@@ -39,7 +39,32 @@ export class SnapshotError extends Error {
 export const partialPathOf = (dest: string) =>
   path.join(path.dirname(dest), `.${path.basename(dest)}.partial`);
 
-function removeQuietly(file: string): void {
+/**
+ * Checks a copy before it gets its final name: integrity_check = ok, no foreign_key_check rows, the
+ * same schema version and the same rows per table as the source. Switches it to a rollback journal, so
+ * it is one self-contained file. Throws an Error naming what differs.
+ */
+export function verifyCopy(file: string, counts: Record<string, number>, version: number): void {
+  const copy = openStore(file);
+  try {
+    copy.pragma('journal_mode = DELETE');
+    const integrity = copy.pragma('integrity_check', { simple: true });
+    if (integrity !== 'ok') throw new Error(`integrity_check: ${String(integrity)}`);
+    if ((copy.pragma('foreign_key_check') as unknown[]).length > 0)
+      throw new Error('foreign_key_check failed');
+    if (copy.pragma('user_version', { simple: true }) !== version) {
+      throw new Error('schema version differs from the source');
+    }
+    const copied = tableCounts(copy);
+    for (const [table, n] of Object.entries(counts)) {
+      if (copied[table] !== n) throw new Error(`row count of ${table} differs`);
+    }
+  } finally {
+    copy.close();
+  }
+}
+
+export function removeQuietly(file: string): void {
   for (const suffix of ['', '-wal', '-shm', '-journal']) {
     try {
       rmSync(file + suffix, { force: true });
@@ -49,7 +74,7 @@ function removeQuietly(file: string): void {
   }
 }
 
-function fsyncFile(file: string): void {
+export function fsyncFile(file: string): void {
   const fd = openSync(file, 'r+');
   try {
     fsyncSync(fd);
@@ -69,23 +94,7 @@ export async function snapshotStore(source: Db, dest: string): Promise<SnapshotR
   const version = source.pragma('user_version', { simple: true }) as number;
   try {
     await source.backup(partial);
-    const copy = openStore(partial);
-    try {
-      copy.pragma('journal_mode = DELETE');
-      const integrity = copy.pragma('integrity_check', { simple: true });
-      if (integrity !== 'ok') throw new Error(`integrity_check: ${String(integrity)}`);
-      if ((copy.pragma('foreign_key_check') as unknown[]).length > 0)
-        throw new Error('foreign_key_check failed');
-      if (copy.pragma('user_version', { simple: true }) !== version) {
-        throw new Error('schema version differs from the source');
-      }
-      const copied = tableCounts(copy);
-      for (const [table, n] of Object.entries(counts)) {
-        if (copied[table] !== n) throw new Error(`row count of ${table} differs`);
-      }
-    } finally {
-      copy.close();
-    }
+    verifyCopy(partial, counts, version);
     fsyncFile(partial);
     renameSync(partial, dest);
     return { path: dest, sizeBytes: statSync(dest).size, counts };

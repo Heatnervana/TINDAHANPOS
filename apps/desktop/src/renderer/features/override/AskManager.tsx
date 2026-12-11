@@ -32,17 +32,43 @@ export function AskManager(props: AskManagerProps) {
         }
       : state;
 
+  // Settled once approved or cancelled. A prompt left any other way (another page, sign-out, the
+  // idle lock) is recorded as cancelled too (AC-302). The cancel waits a tick so that React's
+  // development double mount does not record one.
+  const settled = useRef(false);
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { operation, target } = props;
+  useEffect(() => {
+    if (leaving.current) clearTimeout(leaving.current);
+    return () => {
+      leaving.current = setTimeout(() => {
+        if (!settled.current) void sendOnce('override.cancel', { operation, target });
+      }, 0);
+    };
+  }, [operation, target]);
+
   const cancel = () => {
     // Audited (AC-302); nothing runs.
-    void sendOnce('override.cancel', { operation: props.operation, target: props.target });
+    settled.current = true;
+    void sendOnce('override.cancel', { operation, target });
     props.onCancelled();
   };
+  const approved = (approvalId: string) => {
+    settled.current = true;
+    props.onApproved(approvalId);
+  };
+
+  // Focus moves into the prompt, so Escape and the keyboard reach it at once.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus(), []);
 
   return (
     <div
+      ref={box}
+      tabIndex={-1}
       role="dialog"
       aria-labelledby="ask-manager-title"
-      className="flex flex-col gap-4 rounded-well border border-ink bg-paper-2 p-4"
+      className="flex flex-col gap-4 rounded-well border border-ink bg-paper-2 p-4 focus:outline-none"
       data-testid="ask-manager"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -62,6 +88,7 @@ export function AskManager(props: AskManagerProps) {
         <ApproveForm
           key={approver.userId}
           {...props}
+          onApproved={approved}
           approver={approver}
           onBack={() => setApprover(null)}
           onCancel={cancel}

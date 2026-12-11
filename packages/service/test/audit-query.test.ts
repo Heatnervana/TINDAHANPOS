@@ -130,6 +130,24 @@ describe('query (AC-401)', () => {
       actor_user_id: ids.cashier,
     });
   });
+  it('the person filter lists everyone, deactivated people too, for owners and managers (review 6/7)', () => {
+    const { fx, ids, manager, login, win } = setup();
+    const owner = login(fx.ownerId, OWNER_PASSWORD);
+    expect(
+      fx.w('user.setActive', { userId: ids.cashier2, active: false }, owner, win(owner)),
+    ).toMatchObject({
+      status: 'ok',
+    });
+    const res = fx.r('audit.people', {}, manager, win(manager));
+    expect(res).toMatchObject({ status: 'ok' });
+    const people = res.result as unknown as Array<{ userId: string; active: boolean }>;
+    expect(people).toContainEqual(expect.objectContaining({ userId: ids.cashier2, active: false }));
+    expect(people.map((p) => p.userId)).toContain(ids.cashier);
+    const cashier = login(ids.cashier, PINS.cashier);
+    expect(fx.r('audit.people', {}, cashier, win(cashier))).toMatchObject({
+      error: { code: 'PERMISSION_DENIED' },
+    });
+  });
 });
 
 describe('a cashier with a manager approval sees one filter (AC-301, US3 T053)', () => {
@@ -176,7 +194,12 @@ describe('a cashier with a manager approval sees one filter (AC-301, US3 T053)',
     fx.clock.advance(60_001);
     expect(q({ ...filter, page: 0, approvalId }, cashier)).toMatchObject({
       error: { code: 'APPROVAL_EXPIRED' },
-    });
+    }); // Each refusal is in the history, once (review 6/7 #0).
+    const denials = fx
+      .audit()
+      .filter((a) => a.event === 'permission.denied')
+      .map((a) => (JSON.parse(String(a['detail_json'])) as { why: string }).why);
+    expect(denials).toEqual(['APPROVAL_INVALID', 'APPROVAL_INVALID', 'APPROVAL_EXPIRED']);
   });
 
   it('an audit approval cannot be used for a write, nor a settings approval for the audit', () => {
@@ -205,7 +228,12 @@ describe('a cashier with a manager approval sees one filter (AC-301, US3 T053)',
 describe('no edit, delete or purge (AC-402, FR-033)', () => {
   it('no command edits, deletes or purges audit entries', () => {
     const auditCommands = COMMAND_TYPES.filter((t) => t.startsWith('audit.'));
-    expect([...auditCommands].sort()).toEqual(['audit.export', 'audit.query', 'audit.verifyChain']);
+    expect([...auditCommands].sort()).toEqual([
+      'audit.export',
+      'audit.people',
+      'audit.query',
+      'audit.verifyChain',
+    ]);
     expect(COMMAND_TYPES.filter((t) => /purge|prune|truncate|edit|erase|wipe/i.test(t))).toEqual(
       [],
     );
@@ -290,6 +318,28 @@ describe('integrity check (AC-403)', () => {
     const second = await boot(dataDir);
     const status = await second.send({ type: 'app.status', v: 1, payload: {} });
     expect(status.result).toMatchObject({ mode: 'ready', auditIntegrity: { firstBadSeq: 1 } });
+    // Switching to the training store keeps the warning: no later check of the real store passed.
+    const users = await second.send({ type: 'auth.listUsers', v: 1, payload: {} });
+    const ownerId = (users.result as unknown as Array<{ userId: string }>)[0]!.userId;
+    const signIn = await second.send({
+      opId: newUuidV7(),
+      type: 'auth.signIn',
+      v: 1,
+      payload: { userId: ownerId, secret: OWNER_PASSWORD },
+    });
+    const session = (signIn.result as { session: { token: string } }).session.token;
+    expect(
+      await second.send({
+        opId: newUuidV7(),
+        type: 'setup.openTraining',
+        v: 1,
+        payload: {},
+        session,
+      }),
+    ).toMatchObject({ status: 'ok' });
+    await expect
+      .poll(async () => (await second.send({ type: 'app.status', v: 1, payload: {} })).result)
+      .toMatchObject({ mode: 'training', auditIntegrity: { firstBadSeq: 1 } });
   });
 });
 

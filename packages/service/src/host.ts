@@ -116,6 +116,8 @@ export function startServiceHost(
   const clock: Clock = { nowMs, monotonicMs: systemClock.monotonicMs };
   let mode: AppMode = 'noStore';
   let current: OpenedStore | null = null;
+  /** The real store's audit chain state, kept while the training store is open (review 6/7). */
+  let realIntegrity: { firstBadSeq: number } | null = null;
   let schema: number | null = null;
   let problem: StartProblem | null = null;
   let machineAudit: MachineAuditLog | null = null;
@@ -229,9 +231,7 @@ export function startServiceHost(
       schemaVersion: schema,
       diskState: disk?.state() ?? 'ok',
       ...(problem ? { problem } : {}),
-      ...(current?.runtime.auditIntegrity()
-        ? { auditIntegrity: current.runtime.auditIntegrity()! }
-        : {}),
+      ...(integrityNow() ? { auditIntegrity: integrityNow()! } : {}),
     };
   }
 
@@ -300,6 +300,8 @@ export function startServiceHost(
   }
 
   function closeCurrent(): void {
+    // The training store has no say on the real store's history: keep its last known state.
+    if (current?.kind === 'real') realIntegrity = current.runtime.auditIntegrity() ?? null;
     try {
       current?.runtime.close();
     } catch (e) {
@@ -386,8 +388,16 @@ export function startServiceHost(
     return bind(db, file, 'training');
   }
 
+  /** The real store's chain state; while training it is the state the real store was left in. */
+  function integrityNow(): { firstBadSeq: number } | null {
+    if (current?.kind === 'real') return current.runtime.auditIntegrity() ?? null;
+    return current ? realIntegrity : null;
+  }
+
   function activate(attached: Extract<Attached, { ok: true }>): void {
     closeCurrent();
+    // Opening the real store checks its chain again (startup check) and decides afresh.
+    if (attached.store.kind === 'real') realIntegrity = null;
     current = attached.store;
     schema = attached.schema;
     if (config) disk = monitor(config.dataDir, attached.store.file);

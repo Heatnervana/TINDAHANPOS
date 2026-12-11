@@ -32,3 +32,27 @@ Date: 2026-12-11 · Machine: owner's dev PC (Windows 10 Pro 19045, Node 24.18, n
 - Paging uses OFFSET; deep pages on a very large history will be slower. Not measured.
 - The export file is written before the command commits. If the commit then fails, the file exists without its `audit.exported` entry (the retry with the same opId writes a new file only if the first attempt was not stored).
 - `audit.integrityFailure` (a service event in the contract) is not sent; the warning travels in `app.status`.
+
+## Code review of Phases 6 and 7 (2026-12-11) and fixes
+Three reviewers (security, audit, window), each followed by a skeptic who tried to refute every finding: 15 findings, **12 confirmed, 3 refuted**. All 12 are fixed; they apply to US3 and US4 alike, so this section is linked from [us3-override.md](us3-override.md).
+
+| # | Finding (confirmed) | Fix | Test |
+|---|---|---|---|
+| S0 | A refused use of an approval (invalid, expired, used) left no audit entry, and an `approvalId` skipped the normal permission check (FR-030) | `useApproval` audits every refusal as `permission.denied` `{operation, why, approvalId}` and keeps it (`keepEffects`); `audit.query` records it outside its rolled-back transaction | `override.test.ts` "every refused use of an approval is audited"; `audit-query.test.ts` refusals listed once each |
+| S1 | A cashier could change the filter after asking; the manager approved generic words ("this filter"), not the filter covered | The filter is locked (`fieldset disabled`) while the prompt is open; the prompt states the dates, person and event in words | `audit-screen.test.ts` `describeFilter`; e2e us4 |
+| S3 | The 60 s was measured on the PC clock; setting it back stretched an approval | Expiry also checked on the service's monotonic clock; an approval from before a restart counts as expired | `override.test.ts` "setting the PC clock back does not extend them" |
+| S4 | `override.cancel` recorded result `denied` and accepted any operation/target text | Result `cancelled`; only an overridable operation/target pair is accepted (`VALIDATION` otherwise) | `override.test.ts` cancel tests |
+| S5 | `override.request` for a non-overridable action was refused without an `override.denied` entry | Audited with `why: VALIDATION` | `override.test.ts` "refused at the request" |
+| A0 | Entries cut from the end of the history left a valid chain (AC-403) | Migration `0003_audit_head.sql`: a one-row head moved by trigger, forward only, not deletable; `verifyChain` checks the last entry against it | `audit-chain.test.ts` ×3 (tail cut, all removed, last entry replaced) |
+| A1, W1 | After a retryable error the window reused the opId with a changed payload (new file name, new approval), so a committed first attempt was never replayed | `Intent` keeps the opId only for the identical request (canonical JSON of type + payload) | `lib/intent.test.ts` (red on the old helper: 1 failed) |
+| A3 | Switching to the training store hid the broken-chain warning | The host keeps the real store's last state while training; reopening the real store checks it again | `audit-query.test.ts` host test, training part |
+| W0 | The person filter listed only active people | New read `audit.people` (owner, manager): everyone, deactivated people marked "(turned off)" | `audit-query.test.ts` "the person filter lists everyone" |
+| W2 | A prompt left by navigation, sign-out or the idle lock was never recorded as cancelled (AC-302) | The prompt sends `override.cancel` when it goes away unsettled (a tick later, so React's development double mount does not) | e2e us3 (cancel path); not unit-tested |
+| W3 | Opening the prompt did not move focus into it, so Escape did nothing | The prompt takes focus when it opens | e2e us3/us4; not unit-tested |
+| W4 | Paging rebuilt the paging buttons and dropped keyboard focus | Only the table is rebuilt per page; the buttons stay | e2e us4; not unit-tested |
+
+Refuted: the approval entries lacking the approved filter (FR-026 asks for operation, target, people and reason, which are recorded); a crash on invalid `detail_json` (the CHECK constraint keeps it out; the skeptic tried); the unavailable screen after a failed status (designed behaviour).
+
+Limits: when the idle lock ends the session first, the automatic cancel is refused (`SESSION_LOCKED`) and nothing is recorded. The audit head detects tampering only by someone who does not also rewrite the head; it is not a signature.
+
+Checks after the fixes: verify 395 passed / 6 todo, e2e 22 passed, fault 29 passed; see [us7-backup.md § Verification run](us7-backup.md#verification-run-2026-12-11-after-phase-8-the-phase-67-review-fixes-and-phase-9).

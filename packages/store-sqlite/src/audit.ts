@@ -190,5 +190,28 @@ export function verifyChain(db: Db, options: { fromSeq?: number } = {}): ChainCh
     prevHash = hash;
     expected++;
   }
+  // Entries cut from the end leave a valid chain: the last one must be the recorded head (0003).
+  const hasHead = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_head'")
+    .get();
+  if (hasHead) {
+    const head = db.prepare('SELECT seq, hash FROM audit_head WHERE id = 1').get() as
+      { seq: number; hash: string } | undefined;
+    if (!head) {
+      if (lastSeq > 0) return { ok: false, lastSeq, firstBadSeq: lastSeq };
+    } else if (head.seq > lastSeq) {
+      return { ok: false, lastSeq, firstBadSeq: lastSeq + 1 };
+    } else if (head.seq < lastSeq) {
+      return { ok: false, lastSeq, firstBadSeq: head.seq + 1 };
+    } else if (head.hash !== prevHash && lastSeq >= from) {
+      return { ok: false, lastSeq, firstBadSeq: lastSeq };
+    } else if (lastSeq < from) {
+      const last = db.prepare('SELECT hash FROM audit_entry WHERE seq = ?').get(lastSeq) as
+        { hash: string } | undefined;
+      if (lastSeq > 0 && last?.hash !== head.hash) {
+        return { ok: false, lastSeq, firstBadSeq: lastSeq };
+      }
+    }
+  }
   return { ok: true, lastSeq };
 }

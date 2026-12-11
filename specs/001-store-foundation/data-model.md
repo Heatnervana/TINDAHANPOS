@@ -97,6 +97,9 @@ Phase 1 output of `/speckit-plan`. Storage is SQLite, one database file per stor
 
 Triggers: `BEFORE UPDATE` and `BEFORE DELETE` → `RAISE(ABORT, 'audit is append-only')`.
 
+### `audit_head` (migration 0003; Phase 6–7 code review)
+One row (`id = 1`): `seq` and `hash` of the last audit entry. The trigger `audit_head_follow` moves it with every new entry; `audit_head_no_rewind` refuses an update that does not move it forward and `audit_head_no_delete` refuses a delete. `verifyChain` checks that the last entry is this head, so entries cut from the end of the history are found (the chain alone links each entry only to the one before it). Like the chain, it detects changes made with a database tool by someone who does not also rewrite the head; it is not a signature.
+
 ### `operation_result` (idempotency; architecture §4)
 | Field | Type | Rules |
 |---|---|---|
@@ -128,7 +131,7 @@ Written in the same transaction as the command's effects. Rejections caused by v
 | path | TEXT | |
 | size_bytes | INTEGER | |
 | verified | INTEGER | The integrity check and table row counts match the source at the backup point |
-| detail_json | TEXT | Counts per table (`pre_migration`: `{ fromVersion, toVersion, counts }`) |
+| detail_json | TEXT | Counts per table (`manual`: `{ counts }`; `pre_migration`: `{ fromVersion, toVersion, counts }`) |
 | created_utc | TEXT | |
 
 ## State transitions

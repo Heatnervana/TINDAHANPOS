@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { newUuidV7 } from '@tindahanpos/contracts';
 import { systemClock } from '@tindahanpos/domain';
-import { openStore } from '@tindahanpos/store-sqlite';
+import { MIGRATIONS, openStore } from '@tindahanpos/store-sqlite';
 import { describe, expect, it } from 'vitest';
 import { createStore } from '../src/index.ts';
 import { tempDir } from './helpers.ts';
@@ -55,7 +55,7 @@ describe('app.status modes', () => {
       result: {
         mode: 'ready',
         store: { storeId, kind: 'real', businessName: 'Status Store' },
-        schemaVersion: 2,
+        schemaVersion: MIGRATIONS.length,
       },
     });
   });

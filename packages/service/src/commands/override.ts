@@ -3,7 +3,7 @@
 // with their own secret and a reason. The approval is not a session: it covers exactly one payload
 // (by hash), for one requester, once, within 60 s. The command that uses it records both people.
 import { createHash } from 'node:crypto';
-import { COMMANDS, newUuidV7 } from '@tindahanpos/contracts';
+import { COMMANDS, newUuidV7, type ErrorCode } from '@tindahanpos/contracts';
 import {
   APPROVAL_TTL_SEC,
   approvalSubject,
@@ -32,6 +32,23 @@ interface ApprovalRow {
   consumed_op_id: string | null;
 }
 
+/**
+ * When each approval expires on the monotonic clock, per store connection. The wall-clock expiry in
+ * the row is kept for the record, but the PC clock can be set back (spec edge case), which would
+ * stretch an approval past 60 s. An approval this process did not issue (made before a restart) has
+ * no entry and counts as expired: it would be stale by then anyway.
+ */
+const monotonicExpiry = new WeakMap<object, Map<string, number>>();
+
+function expiriesFor(db: object): Map<string, number> {
+  let map = monotonicExpiry.get(db);
+  if (!map) {
+    map = new Map();
+    monotonicExpiry.set(db, map);
+  }
+  return map;
+}
+
 export interface UsedApproval {
   approverUserId: string;
   reason: string;
@@ -54,8 +71,17 @@ export function useApproval(
   const row = args.db
     .prepare('SELECT * FROM override_approval WHERE approval_id = ?')
     .get(approvalId) as ApprovalRow | undefined;
-  const invalid = () =>
-    new Rejection('APPROVAL_INVALID', 'This approval does not cover this action');
+  // Every refusal is audited (FR-030): a denied use of an approval is a denied permission.
+  const refuse: (code: ErrorCode, message: string) => never = (code, message) => {
+    args.audit({
+      event: 'permission.denied',
+      result: 'denied',
+      actorUserId: args.ctx.actor?.userId ?? null,
+      target: rule?.target ?? null,
+      detail: { operation, why: code, approvalId },
+    });
+    throw new Rejection(code, message, { keepEffects: true });
+  };
   if (
     !row ||
     !rule ||
@@ -64,14 +90,19 @@ export function useApproval(
     row.target !== rule.target ||
     row.request_hash !== approvalHash(operation, payload)
   ) {
-    throw invalid();
+    refuse('APPROVAL_INVALID', 'This approval does not cover this action');
   }
-  if (Date.parse(row.expires_utc) < clock.nowMs()) {
-    throw new Rejection('APPROVAL_EXPIRED', 'The approval has expired. Ask a manager again.');
+  const monoExpiry = expiriesFor(args.db).get(row.approval_id);
+  if (
+    Date.parse(row.expires_utc) < clock.nowMs() ||
+    monoExpiry === undefined ||
+    monoExpiry < clock.monotonicMs()
+  ) {
+    refuse('APPROVAL_EXPIRED', 'The approval has expired. Ask a manager again.');
   }
   const isRead = args.opId === undefined;
   if (!isRead && row.consumed_op_id !== null) {
-    throw new Rejection('APPROVAL_USED', 'This approval was already used');
+    refuse('APPROVAL_USED', 'This approval was already used');
   }
   const firstUse = row.consumed_op_id === null;
   if (firstUse) {
@@ -89,7 +120,7 @@ export function useApproval(
       detail: { operation, approvalId: row.approval_id },
     });
   } else if (!isRead || !row.consumed_op_id?.startsWith('read:')) {
-    throw new Rejection('APPROVAL_USED', 'This approval was already used');
+    refuse('APPROVAL_USED', 'This approval was already used');
   }
   return { approverUserId: row.approver_user_id, reason: row.reason };
 }
@@ -104,10 +135,6 @@ export function overrideCommands(clock: Clock) {
         const { operation, target, requestHash, approver, reason } = args.payload;
         const requester = args.ctx.actor;
         if (!requester) throw new Rejection('NOT_SIGNED_IN', 'Sign in first', { retryable: true });
-        const rule = OVERRIDE_RULES[operation];
-        if (!rule || rule.target !== target) {
-          throw new Rejection('VALIDATION', 'A manager cannot approve this action');
-        }
         const denied = (why: string, approverUserId: string | null) =>
           args.audit({
             event: 'override.denied',
@@ -118,6 +145,13 @@ export function overrideCommands(clock: Clock) {
             reason,
             detail: { operation, why },
           });
+        const rule = OVERRIDE_RULES[operation];
+        if (!rule || rule.target !== target) {
+          denied('VALIDATION', null);
+          throw new Rejection('VALIDATION', 'A manager cannot approve this action', {
+            keepEffects: true,
+          });
+        }
 
         if (approver.userId === requester.userId) {
           denied('SELF_APPROVAL', null);
@@ -174,6 +208,7 @@ export function overrideCommands(clock: Clock) {
           reason,
           detail: { operation, approvalId },
         });
+        expiriesFor(args.db).set(approvalId, clock.monotonicMs() + APPROVAL_TTL_SEC * 1000);
         return { approvalId, expiresUtc };
       },
     }),
@@ -182,9 +217,14 @@ export function overrideCommands(clock: Clock) {
       kind: 'W',
       payload: COMMANDS['override.cancel'].payload,
       execute: (args) => {
+        // Only a prompt that could have been shown: no free-text entries in the history.
+        const rule = OVERRIDE_RULES[args.payload.operation];
+        if (!rule || rule.target !== args.payload.target) {
+          throw new Rejection('VALIDATION', 'There is no such approval prompt');
+        }
         args.audit({
           event: 'override.cancelled',
-          result: 'denied',
+          result: 'cancelled',
           actorUserId: args.ctx.actor?.userId ?? null,
           target: args.payload.target,
           detail: { operation: args.payload.operation },

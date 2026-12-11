@@ -115,7 +115,9 @@ describe('the store opened but its runtime did not start', () => {
       },
     });
     const problem = status.result?.['problem'] as { snapshotPath?: string };
-    expect(problem.snapshotPath).toMatch(/pre-migration-1-2-\d{8}T\d{6}Z\.db$/);
+    expect(problem.snapshotPath).toMatch(
+      new RegExp(`pre-migration-1-${MIGRATIONS.length}-\\d{8}T\\d{6}Z\\.db$`),
+    );
     expect(lastMachineEntry(root)).toMatchObject({
       detail: { reason: 'startFailed', errorName: 'Error', snapshotPath: problem.snapshotPath },
     });

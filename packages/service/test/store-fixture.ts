@@ -14,6 +14,8 @@ export interface FakeClock {
   nowMs: () => number;
   monotonicMs: () => number;
   advance: (ms: number) => void;
+  /** The PC clock is set forward or back; the monotonic clock is not. */
+  jumpWall: (ms: number) => void;
 }
 
 export function fakeClock(start = Date.parse('2026-12-10T01:00:00.000Z')): FakeClock {
@@ -25,6 +27,9 @@ export function fakeClock(start = Date.parse('2026-12-10T01:00:00.000Z')): FakeC
     advance: (ms) => {
       wall += ms;
       mono += ms;
+    },
+    jumpWall: (ms) => {
+      wall += ms;
     },
   };
 }
@@ -39,12 +44,16 @@ export type Response = {
 export function realStore(options: { clock?: FakeClock; root?: string } = {}) {
   const clock = options.clock ?? fakeClock();
   const root = options.root ?? tempDir();
-  const { storeId } = createStore({ root, appVersion: '0.1.0+test', clock }, newUuidV7(), {
-    business: { name: 'Fixture Store', address: 'Synthetic address' },
-    register: { name: 'Counter 1', number: 1 },
-    owner: { displayName: 'Olive Owner', username: 'owner1', password: OWNER_PASSWORD },
-  });
-  return attach({ root, storeId, clock });
+  const { storeId, recoveryCode } = createStore(
+    { root, appVersion: '0.1.0+test', clock },
+    newUuidV7(),
+    {
+      business: { name: 'Fixture Store', address: 'Synthetic address' },
+      register: { name: 'Counter 1', number: 1 },
+      owner: { displayName: 'Olive Owner', username: 'owner1', password: OWNER_PASSWORD },
+    },
+  );
+  return { ...attach({ root, storeId, clock }), recoveryCode };
 }
 
 /** Opens the store with a new runtime, as a service (re)start does. */
@@ -224,4 +233,4 @@ export function attach({
   };
 }
 
-export type Fixture = ReturnType<typeof realStore>;
+export type Fixture = ReturnType<typeof attach>;

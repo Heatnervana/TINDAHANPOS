@@ -30,6 +30,7 @@ describe('migrate', () => {
     expect(MIGRATIONS.map((m) => m.name)).toEqual([
       '0001_foundation.sql',
       '0002_operation_actor.sql',
+      '0003_audit_head.sql',
     ]);
     db.close();
   });
@@ -40,7 +41,10 @@ describe('migrate', () => {
     db.prepare(
       "insert into operation_result (op_id, type, request_hash, status, result_json, committed_at_utc) values ('old', 'user.create', ?, 'ok', '{}', '2026-12-10T00:00:00.000Z')",
     ).run('a'.repeat(64));
-    expect(migrate(db, { appVersion: 't' })).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    expect(migrate(db, { appVersion: 't', migrations: MIGRATIONS.slice(0, 2) })).toMatchObject({
+      fromVersion: 1,
+      toVersion: 2,
+    });
     expect(db.prepare('select op_id, actor_user_id from operation_result').all()).toEqual([
       { op_id: 'old', actor_user_id: null },
     ]);

@@ -405,7 +405,7 @@ export function App() {
             {codeAlreadyShown && (
               <p data-testid="code-already-shown">
                 The recovery code for this store was already issued and is not shown again. If you
-                did not write it down, get a new code from Settings once that option arrives.
+                did not write it down, get a new code in Settings → Recovery code.
               </p>
             )}
           </Screen>

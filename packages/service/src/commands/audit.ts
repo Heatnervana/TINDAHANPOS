@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { COMMANDS } from '@tindahanpos/contracts';
-import { exportFileName, type Clock } from '@tindahanpos/domain';
+import { exportFileName, type Clock, type Role } from '@tindahanpos/domain';
 import { verifyChain, type ChainCheck, type Db } from '@tindahanpos/store-sqlite';
 import { defineCommand, type HandlerArgs } from '../bus.ts';
 import { authorize } from '../auth/credentials.ts';
@@ -214,10 +214,24 @@ export function auditCommands(clock: Clock, kind: 'real' | 'training', integrity
         if (approvalId === undefined) {
           authorize(args, 'audit.view', 'audit');
         } else {
-          // A read has no transaction of its own: the approval's use and its audit entry commit together.
-          args.db.transaction(() =>
-            useApproval(args, clock, approvalId, 'audit.query', { ...filter, page }),
-          )();
+          // A read has no transaction of its own: the approval's use and its audit entry commit
+          // together. A refusal keeps its permission.denied entry (FR-030).
+          try {
+            args.db.transaction(() =>
+              useApproval(args, clock, approvalId, 'audit.query', { ...filter, page }),
+            )();
+          } catch (e) {
+            if (e instanceof Rejection && e.keepEffects) {
+              args.audit({
+                event: 'permission.denied',
+                result: 'denied',
+                actorUserId: args.ctx.actor?.userId ?? null,
+                target: 'audit',
+                detail: { operation: 'audit.query', why: e.code, approvalId },
+              });
+            }
+            throw e;
+          }
         }
         const rows = select(args.db, filter, {
           count: AUDIT_PAGE_SIZE + 1,
@@ -268,6 +282,26 @@ export function auditCommands(clock: Clock, kind: 'real' | 'training', integrity
           },
         });
         return { path: destination, count: rows.length };
+      },
+    }),
+    defineCommand({
+      type: 'audit.people',
+      kind: 'R',
+      payload: COMMANDS['audit.people'].payload,
+      // The person filter: everyone who can appear in the history, deactivated people included.
+      execute: (args) => {
+        authorize(args, 'audit.view', 'audit');
+        const rows = args.db
+          .prepare(
+            'SELECT user_id, display_name, role, active FROM app_user ORDER BY active DESC, display_name',
+          )
+          .all() as Array<{ user_id: string; display_name: string; role: Role; active: number }>;
+        return rows.map((r) => ({
+          userId: r.user_id,
+          displayName: r.display_name,
+          role: r.role,
+          active: r.active === 1,
+        }));
       },
     }),
     defineCommand({

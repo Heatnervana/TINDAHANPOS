@@ -10,6 +10,7 @@ import {
   type UserSummary,
 } from '../../lib/pos.ts';
 import { Button, Message, Screen } from '../../ui/controls.tsx';
+import { ForgotOwner } from './ForgotOwner.tsx';
 import { SecretEntry } from './SecretEntry.tsx';
 
 type Users =
@@ -123,6 +124,7 @@ export function SignIn({
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const [intent] = useState(() => new Intent());
+  const [forgot, setForgot] = useState(false);
 
   async function signIn(user: UserSummary, secret: string) {
     setBusy(true);
@@ -141,6 +143,8 @@ export function SignIn({
     setPicked(null);
     setError(null);
   };
+
+  if (forgot) return <ForgotOwner onDone={() => setForgot(false)} />;
 
   return (
     <Screen title={storeName} wide>
@@ -172,6 +176,18 @@ export function SignIn({
             label="People who can sign in"
             onPick={setPicked}
           />
+          {/* The training store has no recovery code (US5 is for the real store). */}
+          {!training && (
+            <div>
+              <Button
+                variant="secondary"
+                onClick={() => setForgot(true)}
+                data-testid="forgot-owner"
+              >
+                Forgot owner password?
+              </Button>
+            </div>
+          )}
         </>
       )}
       {training && (

@@ -1,12 +1,13 @@
 // T042c: Settings. Business and register details (owner), the idle lock period (owner, manager; a
-// cashier with a manager's approval, US3), the training store (owner, manager) and the own PIN or
-// password (everyone). Sections a role cannot use are not shown; the service refuses them anyway
+// cashier with a manager's approval, US3), backups (owner, manager; US7 T063), a new recovery code
+// (owner; US5 AC-504), the training store (owner, manager) and the own PIN or password (everyone). Sections a role cannot use are not shown; the service refuses them anyway
 // (FR-020).
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, Intent, query, type SignedIn } from '../../lib/pos.ts';
 import { secretIssue } from '@tindahanpos/domain';
 import { Button, Message, Screen, TextField } from '../../ui/controls.tsx';
 import { AskManager } from '../override/AskManager.tsx';
+import { RecoveryCode } from '../setup/RecoveryCode.tsx';
 
 interface Settings {
   business: {
@@ -36,6 +37,7 @@ export function SettingsScreen({
   const can = (p: string) => me.permissions.includes(p);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [newCode, setNewCode] = useState<string | null>(null);
   // Loaded once. After a save each form keeps what was saved; reloading here would rebuild the
   // forms from values that are not yet current and drop their "saved" message.
   useEffect(() => {
@@ -49,6 +51,18 @@ export function SettingsScreen({
       live = false;
     };
   }, []);
+
+  // A new recovery code takes the whole screen until it is written down (shown once).
+  if (newCode) {
+    return (
+      <RecoveryCode
+        code={newCode}
+        title="Write down your new recovery code"
+        intro="Your previous recovery code no longer works: this is the new one. Write it on paper and keep it somewhere safe, away from this PC."
+        onDone={() => setNewCode(null)}
+      />
+    );
+  }
 
   return (
     <Screen title="Settings" wide>
@@ -65,6 +79,8 @@ export function SettingsScreen({
           requesterId={me.user.userId}
         />
       )}
+      {can('backup.now') && <BackupSection />}
+      {me.user.role === 'owner' && !training && <RecoveryCodeSection onIssued={setNewCode} />}
       <OwnSecretForm me={me} />
       {can('training.manage') && !training && <TrainingSection onOpened={onTrainingOpened} />}
     </Screen>
@@ -345,6 +361,125 @@ function OwnSecretForm({ me }: { me: SignedIn }) {
           </Button>
         </div>
       </form>
+    </Section>
+  );
+}
+
+/** 1536 → "1.5 KB"; 12_345_678 → "11.8 MB" (binary units, as Windows shows file sizes). */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  const units = ['KB', 'MB', 'GB'] as const;
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(1)} ${units[unit]}`;
+}
+
+/** AC-504: a new recovery code after the owner types their password again. */
+function RecoveryCodeSection({ onIssued }: { onIssued: (code: string) => void }) {
+  const [intent] = useState(() => new Intent());
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function issue(ev: FormEvent) {
+    ev.preventDefault();
+    if (password.length === 0) {
+      setError('Type your password first.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const r = await intent.send<{ recoveryCode: string } | { replayed: true }>(
+      'auth.reissueRecoveryCode',
+      { password },
+    );
+    setBusy(false);
+    setPassword('');
+    if (!r.ok) setError(errorText(r.error));
+    else if ('recoveryCode' in r.result) onIssued(r.result.recoveryCode);
+    else setError('A new code was issued but not shown. Issue another one.');
+  }
+
+  return (
+    <Section title="Recovery code">
+      <p>
+        Lost the recovery code, or never wrote it down? Issue a new one. The old code stops working
+        at once.
+      </p>
+      <form className="flex flex-col gap-4" onSubmit={(e) => void issue(e)} noValidate>
+        <TextField
+          label="Your password"
+          type="password"
+          autoComplete="current-password"
+          maxLength={128}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          data-testid="reissue-password"
+        />
+        {error && <Message>{error}</Message>}
+        <div>
+          <Button type="submit" variant="secondary" disabled={busy} data-testid="reissue-code">
+            {busy ? 'Checking…' : 'Issue a new recovery code'}
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+/** T063 / US7: "Back up now" to a folder the person picks (a USB drive, usually). */
+function BackupSection() {
+  const [intent] = useState(() => new Intent());
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function backUp() {
+    setMessage(null);
+    const folder = await window.pos.pickFolder();
+    if (!folder) return;
+    setBusy(true);
+    const r = await intent.send<{ path: string; sizeBytes: number }>('backup.now', {
+      destinationDir: folder,
+    });
+    setBusy(false);
+    setMessage(
+      r.ok
+        ? {
+            ok: true,
+            text: `Backed up and checked: ${r.result.path} (${sizeText(r.result.sizeBytes)}).`,
+          }
+        : { ok: false, text: errorText(r.error) },
+    );
+  }
+
+  return (
+    <Section title="Backup">
+      <p>
+        Copies everything in this store to a folder you choose, such as a USB drive, and checks the
+        copy. Keep the drive somewhere other than this PC.
+      </p>
+      {busy && (
+        <p role="status" aria-busy="true">
+          Backing up… Keep the drive plugged in.
+        </p>
+      )}
+      {message &&
+        (message.ok ? (
+          <p role="status" data-testid="backup-result">
+            {message.text}
+          </p>
+        ) : (
+          <Message>{message.text}</Message>
+        ))}
+      <div>
+        <Button disabled={busy} onClick={() => void backUp()} data-testid="backup-now">
+          {busy ? 'Backing up…' : 'Back up now…'}
+        </Button>
+      </div>
     </Section>
   );
 }

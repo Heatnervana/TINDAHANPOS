@@ -19,6 +19,7 @@ export const COMMAND_KINDS = {
   'override.request': 'W',
   'settings.update': 'W',
   'audit.query': 'R',
+  'audit.people': 'R',
   'audit.export': 'W',
   'audit.verifyChain': 'W',
   'backup.now': 'W',

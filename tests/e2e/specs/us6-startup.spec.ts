@@ -14,6 +14,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { launchApp } from '../support/app.ts';
 import { setUpStore } from '../support/setup.ts';
 
+// The schema version this build upgrades to: one per migration file.
+const LATEST = readdirSync(
+  path.resolve(import.meta.dirname, '../../../packages/store-sqlite/migrations'),
+).filter((f) => f.endsWith('.sql')).length;
+
 type Sqlite = new (file: string) => {
   pragma: (sql: string) => unknown;
   close: () => void;
@@ -96,7 +101,9 @@ test('a failed upgrade says the data is unchanged and where the safety copy is (
     await expect(page.getByTestId('data-safe')).toBeVisible();
     const snapshot = page.getByTestId('snapshot-path');
     await expect(snapshot).toContainText(path.join(path.dirname(file), 'snapshots'));
-    await expect(snapshot).toContainText(/pre-migration-1-2-\d{8}T\d{6}Z\.db$/);
+    await expect(snapshot).toContainText(
+      new RegExp(`pre-migration-1-${LATEST}-\\d{8}T\\d{6}Z\\.db$`),
+    );
   });
 });
 

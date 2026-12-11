@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path';
 import { isUuidV7, newUuidV7 } from '@tindahanpos/contracts';
 import { systemClock } from '@tindahanpos/domain';
-import { openStore, verifyChain } from '@tindahanpos/store-sqlite';
+import { MIGRATIONS, openStore, verifyChain } from '@tindahanpos/store-sqlite';
 import { describe, expect, it } from 'vitest';
 import type { Rejection } from '../src/index.ts';
 import { cleanPending, createStore, readMachineConfig, verifySecret } from '../src/index.ts';
@@ -222,7 +222,7 @@ describe('setup through the service host', () => {
       result: {
         mode: 'ready',
         store: { kind: 'real', businessName: 'Sari-Sari ni Aling Nena' },
-        schemaVersion: 2,
+        schemaVersion: MIGRATIONS.length,
       },
     });
     expect(await send({ opId, type: 'setup.createStore', v: 1, payload: valid() })).toEqual({

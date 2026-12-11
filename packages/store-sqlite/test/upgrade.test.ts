@@ -151,7 +151,10 @@ describe('upgrade on the synthetic fixture (T043)', () => {
       db.prepare('SELECT version, snapshot_path FROM schema_migration ORDER BY version').all(),
     ).toEqual([
       { version: 1, snapshot_path: null },
-      { version: 2, snapshot_path: 'C:\\snap\\pre-migration-1-2.db' },
+      ...MIGRATIONS.slice(1).map((m) => ({
+        version: m.version,
+        snapshot_path: 'C:\\snap\\pre-migration-1-2.db',
+      })),
     ]);
     db.close();
 

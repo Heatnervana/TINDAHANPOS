@@ -5,7 +5,13 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { newUuidV7 } from '@tindahanpos/contracts';
 import type { Clock } from '@tindahanpos/domain';
-import { migrate, openStore, withImmediate, type Db } from '@tindahanpos/store-sqlite';
+import {
+  migrate,
+  openStore,
+  withImmediate,
+  type BackupStep,
+  type Db,
+} from '@tindahanpos/store-sqlite';
 import { PENDING_PREFIX, STORE_FILE } from '../store-files.ts';
 
 export interface StoreDeps {
@@ -14,6 +20,10 @@ export interface StoreDeps {
   clock: Clock;
   /** Test hook for the fault harness (T027): called as each R-4 step completes. */
   onStep?: (step: BuildStep) => void;
+  /** Free bytes in a folder (backups); defaults to the file system's answer. Tests override it. */
+  freeBytesAt?: (dir: string) => number;
+  /** Test hook for the backup fault harness (T061). */
+  onBackupStep?: (step: BackupStep) => void;
 }
 
 export type BuildStep =

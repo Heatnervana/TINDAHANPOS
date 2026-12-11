@@ -89,7 +89,7 @@ const PROBES: Record<string, Probe | { todo: string }> = {
   'Export audit history': (fx, _ids, token) => [
     fx.w('audit.export', { filter: {}, destinationPath: path.join(tempDir(), 'audit.csv') }, token),
   ],
-  'Back up now': { todo: 'backup.now arrives with US7' },
+  'Back up now': (fx, _ids, token) => [fx.w('backup.now', { destinationDir: tempDir() }, token)],
   'Diagnostics view / support bundle': { todo: 'diag.* arrive with US8' },
   'Recovery mode (no sign-in possible): diagnostics + support bundle': {
     todo: 'recovery-mode diagnostics arrive with US8',

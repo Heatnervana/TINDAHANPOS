@@ -1,7 +1,7 @@
 // T059: the audit screen's plain words and date filter.
 import { AUDIT_EVENT_CODES } from '@tindahanpos/contracts';
 import { describe, expect, it } from 'vitest';
-import { shownTime, toFilter } from './AuditScreen.tsx';
+import { describeFilter, shownTime, toFilter } from './AuditScreen.tsx';
 import { EVENT_TEXT } from './event-text.ts';
 
 describe('audit screen', () => {
@@ -21,5 +21,18 @@ describe('audit screen', () => {
 
   it('shows the business time without its offset', () => {
     expect(shownTime('2026-12-10T09:05:00.000+08:00')).toBe('2026-12-10 09:05:00');
+  });
+
+  it('describes the filter in words for the approving manager (review 6/7)', () => {
+    const people = [{ userId: 'u1', displayName: 'Carla Cashier', active: false }];
+    expect(
+      describeFilter(
+        { fromDate: '2026-12-04', toDate: '2026-12-10', userId: 'u1', event: '' },
+        people,
+      ),
+    ).toBe('from 2026-12-04 to 2026-12-10; person: Carla Cashier; what happened: anything');
+    expect(describeFilter({ fromDate: '', toDate: '', userId: '', event: 'auth.signin' }, [])).toBe(
+      `all dates; person: anyone; what happened: ${EVENT_TEXT['auth.signin']}`,
+    );
   });
 });

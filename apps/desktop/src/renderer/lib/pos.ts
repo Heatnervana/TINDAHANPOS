@@ -2,6 +2,7 @@
 // retryable failure reuses it (the service then never repeats the effect), anything else gets a new one.
 // While someone is signed in, every request carries the session token (kept in memory only).
 import { newUuidV7, type CommandError, type ResponseEnvelope } from '@tindahanpos/contracts';
+import { canonicalJson } from '@tindahanpos/domain';
 
 export type Outcome<T> = { ok: true; result: T } | { ok: false; error: CommandError };
 
@@ -42,15 +43,26 @@ export async function query<T>(
   return outcome<T>(await window.pos.invoke({ type, v: 1, payload, ...withSession() }));
 }
 
-/** One user intent. `send` reuses the opId until the service gives a final answer. */
+/**
+ * One user intent. `send` reuses the opId until the service gives a final answer, but only for the
+ * same request: a retry that changes the payload (a new approval, another file name) is another
+ * request and gets a new opId, so the service never sees one opId with two payloads (review 6/7).
+ */
 export class Intent {
   private opId = newUuidV7();
+  private sent: string | null = null;
 
   async send<T>(type: string, payload: unknown): Promise<Outcome<T>> {
+    const request = canonicalJson({ type, payload });
+    if (this.sent !== null && this.sent !== request) this.opId = newUuidV7();
+    this.sent = request;
     const result = outcome<T>(
       await window.pos.invoke({ opId: this.opId, type, v: 1, payload, ...withSession() }),
     );
-    if (result.ok || !result.error.retryable) this.opId = newUuidV7();
+    if (result.ok || !result.error.retryable) {
+      this.opId = newUuidV7();
+      this.sent = null;
+    }
     return result;
   }
 }
@@ -161,6 +173,8 @@ export function errorText(error: CommandError): string {
       return 'The approval ran out (it lasts one minute). Ask again.';
     case 'APPROVAL_USED':
       return 'That approval was already used. Ask again.';
+    case 'BAD_RECOVERY_CODE':
+      return 'That recovery code does not work. Check each character and try again.';
     case 'APPROVAL_INVALID':
       return 'The approval does not match this change. Ask again.';
     default:
