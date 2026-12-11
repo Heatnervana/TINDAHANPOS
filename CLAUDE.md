@@ -62,5 +62,11 @@ The ECC security skill is installed as `ecc-security-review`, renamed so it does
 Planning: `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-checklist`, `/speckit-tasks`, `/speckit-analyze`, then `/speckit-implement` (only after plan review).
 Development (repo root): `npm run verify` (typecheck + lint + format + unit tests), `npm test`, `npm run e2e`, `npm run fault` (crash-injection harnesses, ~10 min since S2), `npm run build`, `npm run dist`, `npm run fixtures`. TypeScript: `typescript` is 6.x for lint tooling; type checks run TS 7 via `tools/tsc7.ts`. Details: `specs/001-store-foundation/evidence/setup.md`.
 
+## Git and GitHub
+- Remote: `origin` = https://github.com/Heatnervana/TINDAHANPOS.git (**public**), branch `master`.
+- Commit identity, always: `git -c user.name="Stat" -c user.email="104150542+Heatnervana@users.noreply.github.com" commit ...` (or set it once with `git config` in the clone). Never put a personal email in commits or files. Before a push, check that `git log --format='%ae%n%ce'` shows only the noreply address.
+- Commit when a task is done or the owner asks; **push only when the owner asks**. Anything pushed is public: scan the diff for secrets and personal data first.
+- New PC: clone, `npm ci`, set the commit identity, create `.specify/feature.json` (machine-local, git-ignored), e.g. `{ "feature_directory": "specs/002-first-sale" }`, then `npm run verify`. The Impeccable engine binary is git-ignored; restore it only for design work (`docs/tooling.md` §7).
+
 ## Environment
 Windows; Git Bash and PowerShell 5.1 (Spec Kit uses the `ps` scripts; PowerShell 7 is recommended before Spec Kit ≥ 1.6). Node 24, npm 11. Business timezone Asia/Manila.
