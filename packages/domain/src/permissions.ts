@@ -23,6 +23,20 @@ export const PERMISSIONS = [
   'diag.view',
   /** Open, reset and delete the training store (only while fiscal_status = not_activated). */
   'training.manage',
+  // S2 First Sale (specs/002-first-sale/research.md R-210)
+  /** Add, edit and turn off products. */
+  'catalog.manage',
+  /** Open an own shift, sell in it, print and reprint own receipts. */
+  'sale.sell',
+  /** Close another person's shift. */
+  'shift.closeAny',
+  /** Reprint and see anyone's sales. */
+  'receipt.reprintAny',
+  'day.summary',
+  /** Tax status, VAT rate and the senior/PWD discount settings (unvalidated, owner only). */
+  'settings.sales',
+  /** Printer kind, Windows printer name and paper width. */
+  'printer.configure',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -37,12 +51,18 @@ const MANAGER: readonly Permission[] = [
   'backup.now',
   'diag.view',
   'training.manage',
+  'catalog.manage',
+  'sale.sell',
+  'shift.closeAny',
+  'receipt.reprintAny',
+  'day.summary',
+  'printer.configure',
 ];
 
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   owner: PERMISSIONS,
   manager: MANAGER,
-  cashier: ['session.own', 'secret.changeOwn'],
+  cashier: ['session.own', 'secret.changeOwn', 'sale.sell'],
 };
 
 /** Permissions a cashier may use once with a manager's approval (US3). */

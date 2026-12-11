@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import foundation from '../migrations/0001_foundation.sql?raw';
 import operationActor from '../migrations/0002_operation_actor.sql?raw';
 import auditHead from '../migrations/0003_audit_head.sql?raw';
+import firstSale from '../migrations/0004_first_sale.sql?raw';
 
 export interface Migration {
   version: number;
@@ -28,4 +29,5 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
   migration(1, '0001_foundation.sql', foundation),
   migration(2, '0002_operation_actor.sql', operationActor),
   migration(3, '0003_audit_head.sql', auditHead),
+  migration(4, '0004_first_sale.sql', firstSale),
 ]);

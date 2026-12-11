@@ -18,10 +18,14 @@ import {
   secret,
 } from '../src/index.ts';
 
-const doc = readFileSync(
-  path.resolve(import.meta.dirname, '../../../specs/001-store-foundation/contracts/commands.md'),
-  'utf8',
-);
+const specDoc = (feature: string) =>
+  readFileSync(
+    path.resolve(import.meta.dirname, `../../../specs/${feature}/contracts/commands.md`),
+    'utf8',
+  );
+const s1Doc = specDoc('001-store-foundation');
+const s2Doc = specDoc('002-first-sale');
+const doc = `${s1Doc}\n${s2Doc}`;
 
 interface DocRow {
   type: string;
@@ -52,8 +56,12 @@ function docRows(): DocRow[] {
 }
 
 function docAuditCodes(): string[] {
-  const section = doc.split('## Audit event codes (FR-030)')[1]?.split('\n\n')[0] ?? '';
-  return [...section.matchAll(/`([a-z_]+\.[a-z_]+)`/g)].map((m) => m[1] ?? '');
+  const s1 = s1Doc.split('## Audit event codes (FR-030)')[1]?.split('\n\n')[0] ?? '';
+  // S2 adds one line of codes; its next sentence only mentions an S1 code.
+  const s2 = (s2Doc.split('\n').find((l) => l.startsWith('`product.created`')) ?? '').split(
+    '. ',
+  )[0];
+  return [...`${s1}\n${s2}`.matchAll(/`([a-z_]+\.[a-z_]+)`/g)].map((m) => m[1] ?? '');
 }
 
 describe('command catalogue matches contracts/commands.md', () => {
@@ -282,5 +290,15 @@ describe('secret fields are declared (never hashed, logged or stored)', () => {
       const declared = (SECRET_PATHS[type] ?? []).map((p) => p.join('.')).sort();
       expect([type, declared]).toEqual([type, found]);
     }
+  });
+});
+
+describe('S2 stored results carry no personal data (T009, FR-042)', () => {
+  it('the sale.complete result has no ID number or customer name', () => {
+    const keys = Object.keys((COMMANDS['sale.complete'].result as z.ZodObject).shape);
+    expect(keys.sort()).toEqual(['change', 'net', 'printJobId', 'saleId', 'saleNo']);
+    expect(keys).not.toContain('idNumber');
+    expect(keys).not.toContain('name');
+    expect(keys).not.toContain('scpwd');
   });
 });

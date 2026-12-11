@@ -36,6 +36,20 @@ export const ERROR_CODES = [
   'DEST_UNWRITABLE',
   'DEST_FULL',
   'VERIFY_FAILED',
+  // S2 First Sale (specs/002-first-sale/contracts/commands.md)
+  'NOT_FOUND',
+  'BARCODE_TAKEN',
+  'OPENING_STOCK_LOCKED',
+  'SHIFT_ALREADY_OPEN',
+  'SHIFT_CLOSED',
+  'NO_OPEN_SHIFT',
+  'SHIFT_NOT_YOURS',
+  'SHIFT_CHANGED',
+  'PRICE_CHANGED',
+  'PRODUCT_INACTIVE',
+  'TOTAL_CHANGED',
+  'PAYMENT_SHORT',
+  'PRINT_NOT_RETRYABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

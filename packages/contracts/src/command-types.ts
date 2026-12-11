@@ -32,6 +32,26 @@ export const COMMAND_KINDS = {
   'op.status': 'R',
   'settings.get': 'R',
   'user.list': 'R',
+  // S2 First Sale (specs/002-first-sale/contracts/commands.md)
+  'product.create': 'W',
+  'product.update': 'W',
+  'product.list': 'R',
+  'product.lookup': 'R',
+  'shift.current': 'R',
+  'shift.open': 'W',
+  'shift.close': 'W',
+  'sale.complete': 'W',
+  'sale.pendingResult': 'R',
+  'sale.ackResult': 'W',
+  'sale.get': 'R',
+  'sale.list': 'R',
+  'receipt.preview': 'R',
+  'print.retry': 'W',
+  'receipt.reprint': 'W',
+  'print.jobs': 'R',
+  'day.summary': 'R',
+  'sales.getSettings': 'R',
+  'sales.updateSettings': 'W',
 } as const satisfies Record<string, CommandKind>;
 
 export type CommandKind = 'W' | 'R' | 'R*';

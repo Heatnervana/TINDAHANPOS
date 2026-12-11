@@ -31,6 +31,7 @@ describe('migrate', () => {
       '0001_foundation.sql',
       '0002_operation_actor.sql',
       '0003_audit_head.sql',
+      '0004_first_sale.sql',
     ]);
     db.close();
   });

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { COMMAND_KINDS, type CommandKind, type CommandType } from './command-types.ts';
 import { AUDIT_EVENT_CODES } from './events.ts';
 import { UUIDV7_RE } from './ids.ts';
+import { salesPayloads, salesResults } from './sales.ts';
 
 // ---------- primitives ----------
 export const uuidV7 = z.string().regex(UUIDV7_RE, 'Expected a UUIDv7');
@@ -141,6 +142,7 @@ const payloads = {
   'op.status': z.strictObject({ opId: uuidV7 }),
   'settings.get': empty,
   'user.list': empty,
+  ...salesPayloads,
 } satisfies Record<CommandType, z.ZodType>;
 
 // ---------- results ----------
@@ -312,6 +314,7 @@ const results = {
     idleLockMinutes: z.number().int(),
   }),
   'user.list': z.array(userSummary.extend({ username: z.string(), active: z.boolean() })),
+  ...salesResults,
 } satisfies Record<CommandType, z.ZodType>;
 
 export interface CommandSpec<P extends z.ZodType = z.ZodType, R extends z.ZodType = z.ZodType> {

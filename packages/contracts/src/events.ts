@@ -39,6 +39,15 @@ export const AUDIT_EVENT_CODES = [
   'auth.recovery_reissued',
   'training.deleted',
   'register.updated',
+  // S2 First Sale (specs/002-first-sale/contracts/commands.md)
+  'product.created',
+  'product.updated',
+  'shift.opened',
+  'shift.closed',
+  'sale.completed',
+  'receipt.reprinted',
+  'print.failed',
+  'print.unknown',
 ] as const;
 export type AuditEventCode = (typeof AUDIT_EVENT_CODES)[number];
 
