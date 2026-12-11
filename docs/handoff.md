@@ -9,11 +9,13 @@
   - Most of T070: 9 accessibility findings fixed, a token contrast test, a new `field` border token in DESIGN.md, and an e2e test.
   - Evidence: [polish.md](../specs/001-store-foundation/evidence/polish.md).
 - **Partly done**:
-  - T071, the dev-PC timings. **SC-002 is not met with 250,000 audit entries**: cold start reaches 11–17 s (the first start after the file is out of memory is the slowest), because `quick_check` (about 3 s) and the whole-chain check (about 4–5 s) run at every start. Fixing it changes the accepted contract ("verify the whole chain at start"), so **the owner must decide**: check in the background after opening, check incrementally from a checkpoint, or relax SC-002.
+  - T071, the dev-PC timings. With 250,000 audit entries, cold start was 4–17 s. A faster chain check (same bytes, still the whole chain at every start, contract unchanged) brought it to p50 2.9 s, max 4.9 s, so the dev-PC test passes. **SC-002 on ENV-B is still open.** If it is missed there, the remaining options change the contract and need the owner: check in the background after opening, check incrementally from a checkpoint, or relax SC-002.
+  - Review fixes from that change: a chain check that throws at startup now warns the owner (it used to count as a pass); audit text with a lone surrogate no longer breaks the chain.
+  - Pre-existing S2 race fixed: F8/F9 pressed just after a scan could be ignored (TillScreen listener, now `useLayoutEffect`).
   - T072: [sc-003.md](../specs/001-store-foundation/evidence/sc-003.md).
 - **Needs the owner**:
   - an OK to add the dev dependency `@axe-core/playwright` (T070);
-  - NVDA installed for the screen-reader smoke test.
+  - NVDA for the screen-reader smoke test: the script is in [a11y.md](../specs/001-store-foundation/evidence/a11y.md).
 - **Needs VMs or people**: T071 on ENV-B, T072 power-off runs and SPK-03, T074 (3 testers), T075 (ENV-A quickstart).
 - **Not fixed**: the forward clock-skip half of auth-1 (a monotonic deadline). It is outside the threat model in ADR-0003; left for the owner.
 - **Perf harness**: `packages/service/perf/s1-fixture.perf.ts`, then `tests/e2e/perf/s1.perf.spec.ts`. Steps are in polish.md.
