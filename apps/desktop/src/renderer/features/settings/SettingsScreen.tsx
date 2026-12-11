@@ -1,10 +1,12 @@
-// T042c: Settings. Business and register details (owner), the idle lock period (owner, manager), the
-// training store (owner, manager) and the own PIN or password (everyone). Sections a role cannot use
-// are not shown; the service refuses them anyway (FR-020).
+// T042c: Settings. Business and register details (owner), the idle lock period (owner, manager; a
+// cashier with a manager's approval, US3), the training store (owner, manager) and the own PIN or
+// password (everyone). Sections a role cannot use are not shown; the service refuses them anyway
+// (FR-020).
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, Intent, query, type SignedIn } from '../../lib/pos.ts';
 import { secretIssue } from '@tindahanpos/domain';
 import { Button, Message, Screen, TextField } from '../../ui/controls.tsx';
+import { AskManager } from '../override/AskManager.tsx';
 
 interface Settings {
   business: {
@@ -56,7 +58,13 @@ export function SettingsScreen({
         <BusinessForm settings={settings} onSaved={onStoreChanged} />
       )}
       {settings && can('settings.business') && <RegisterForm settings={settings} />}
-      {settings && can('settings.idleLock') && <IdleForm minutes={settings.idleLockMinutes} />}
+      {settings && (
+        <IdleForm
+          minutes={settings.idleLockMinutes}
+          allowed={can('settings.idleLock')}
+          requesterId={me.user.userId}
+        />
+      )}
       <OwnSecretForm me={me} />
       {can('training.manage') && !training && <TrainingSection onOpened={onTrainingOpened} />}
     </Screen>
@@ -210,10 +218,21 @@ function RegisterForm({ settings }: { settings: Settings }) {
   );
 }
 
-function IdleForm({ minutes }: { minutes: number }) {
+function IdleForm({
+  minutes,
+  allowed,
+  requesterId,
+}: {
+  minutes: number;
+  /** Without the permission the change needs a manager's approval (US3). */
+  allowed: boolean;
+  requesterId: string;
+}) {
   const [value, setValue] = useState(String(minutes));
   const [error, setError] = useState<string | undefined>();
+  const [asking, setAsking] = useState<number | null>(null);
   const { busy, save, feedback } = useSave();
+  const saved = (n: number) => `The screen now locks after ${n} idle minutes.`;
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
@@ -222,7 +241,30 @@ function IdleForm({ minutes }: { minutes: number }) {
       /^\d{1,2}$/.test(value.trim()) && n >= 1 && n <= 30 ? undefined : 'Use 1 to 30 minutes.';
     setError(issue);
     if (issue) return;
-    await save({ idleLockMinutes: n }, `The screen now locks after ${n} idle minutes.`);
+    if (!allowed) {
+      setAsking(n);
+      return;
+    }
+    await save({ idleLockMinutes: n }, saved(n));
+  }
+
+  if (asking !== null) {
+    return (
+      <Section title="Idle lock">
+        <AskManager
+          operation="settings.update"
+          target="setting:idle_lock_minutes"
+          payload={{ idleLockMinutes: asking }}
+          what={`Change the idle lock to ${asking} minutes`}
+          requesterId={requesterId}
+          onApproved={(approvalId) => {
+            setAsking(null);
+            void save({ idleLockMinutes: asking, approvalId }, saved(asking));
+          }}
+          onCancelled={() => setAsking(null)}
+        />
+      </Section>
+    );
   }
 
   return (
@@ -239,7 +281,7 @@ function IdleForm({ minutes }: { minutes: number }) {
         {feedback}
         <div>
           <Button type="submit" disabled={busy}>
-            {busy ? 'Saving…' : 'Save idle lock'}
+            {busy ? 'Saving…' : allowed ? 'Save idle lock' : 'Ask a manager to save'}
           </Button>
         </div>
       </form>

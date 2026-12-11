@@ -152,11 +152,11 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 
 ### Tests first
 - [ ] T053 [P] [US3] `packages/service/test/override.test.ts`: approve (AC-301), wrong/cashier credentials, cancel via `override.cancel` (AC-302), audit-query approval scope (one filter, 60 s, by `approval_id`), replay and expiry (AC-303), self-approval refused (data-model.md `override_approval.operation`, `override_approval.target`, `override_approval.request_hash`, `override_approval.approver_user_id`, `override_approval.expires_utc`, `override_approval.consumed_op_id`, `override_approval.reason`)
-- [ ] T054 [P] [US3] E2E `tests/e2e/us3-override.spec.ts`
+- [x] T054 [P] [US3] E2E `tests/e2e/us3-override.spec.ts` — ✅ [evidence](evidence/us3-override.md)
 
 ### Implementation
 - [ ] T055 [US3] `packages/service/src/commands/override.ts` plus approval consumption in `settings.update` and `audit.query`
-- [ ] T056 [US3] Renderer: an inline "Ask a manager" dialog component, reusable for later slices
+- [x] T056 [US3] Renderer: an inline "Ask a manager" dialog component, reusable for later slices — ✅ [evidence](evidence/us3-override.md)
 
 ---
 

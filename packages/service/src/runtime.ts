@@ -15,6 +15,7 @@ import { authCommands } from './auth/commands.ts';
 import { Sessions } from './auth/sessions.ts';
 import { listUsersCommand, statusCommand, type AppStatus } from './commands/app-status.ts';
 import type { StoreDeps } from './commands/build-store.ts';
+import { overrideCommands } from './commands/override.ts';
 import { settingsCommands } from './commands/settings.ts';
 import { setupWhenReady } from './commands/setup.ts';
 import { trainingCommands, type TrainingCommandDeps } from './commands/training.ts';
@@ -92,7 +93,8 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     listUsersCommand,
     ...authCommands(sessions, deps.clock),
     ...userCommands(sessions, deps.clock),
-    ...settingsCommands(),
+    ...settingsCommands(deps.clock),
+    ...overrideCommands(deps.clock),
   ] as CommandHandler[];
   if (kind === 'real') {
     handlers.push(

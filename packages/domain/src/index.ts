@@ -5,7 +5,10 @@ export { MANILA_OFFSET_MS, manilaBusinessDate, manilaBusinessTime, type Clock } 
 export { createHeartbeat, type Heartbeat } from './heartbeat.ts';
 export {
   can,
+  APPROVAL_TTL_SEC,
+  approvalSubject,
   OVERRIDABLE,
+  OVERRIDE_RULES,
   PERMISSIONS,
   ROLE_PERMISSIONS,
   secretIssue,

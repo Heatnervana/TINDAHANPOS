@@ -1,6 +1,7 @@
 // T039: the S1 permission matrix as data (spec.md "Permission matrix"), plus the secret policy
 // (FR-021). The service is the only place these are enforced (FR-020); the renderer uses the list it
 // gets at sign-in only to hide controls.
+import { canonicalJson } from './canonical.ts';
 
 export type Role = 'owner' | 'manager' | 'cashier';
 
@@ -46,6 +47,35 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
 
 /** Permissions a cashier may use once with a manager's approval (US3). */
 export const OVERRIDABLE: readonly Permission[] = ['settings.idleLock', 'audit.view'];
+
+/**
+ * The actions an approval can be asked for (US3): the command, its canonical target key
+ * (data-model.md override_approval.target) and the permission the approver must hold. Later slices
+ * add voids, refunds, price overrides and cash adjustments here.
+ */
+export const OVERRIDE_RULES: Readonly<Record<string, { target: string; permission: Permission }>> =
+  {
+    'settings.update': { target: 'setting:idle_lock_minutes', permission: 'settings.idleLock' },
+    'audit.query': { target: 'audit', permission: 'audit.view' },
+  };
+
+/** Seconds an approval stays usable (AC-303). */
+export const APPROVAL_TTL_SEC = 60;
+
+/**
+ * What an approval's request hash covers: the operation and its payload without `approvalId` (and
+ * without `page` for audit.query, so one approved filter can be paged). Hashed with SHA-256 by the
+ * service and the window alike.
+ */
+export function approvalSubject(operation: string, payload: Record<string, unknown>): string {
+  const rest: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (k === 'approvalId' || v === undefined) continue;
+    if (operation === 'audit.query' && k === 'page') continue;
+    rest[k] = v;
+  }
+  return canonicalJson({ operation, payload: rest });
+}
 
 export function can(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);

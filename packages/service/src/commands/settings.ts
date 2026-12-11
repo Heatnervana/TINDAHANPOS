@@ -1,11 +1,11 @@
 // T042b: settings.update (business, register, idle lock) with before/after values in the audit
 // (FR-032). Owner: everything. Manager: the idle lock only. Cashier: the idle lock with a manager's
-// approval, which arrives with US3; until then every approval id is refused as unknown.
+// approval (US3, override.ts): the change is recorded as the cashier's, with the approver and reason.
 import { COMMANDS } from '@tindahanpos/contracts';
-import type { Permission } from '@tindahanpos/domain';
+import type { Clock, Permission } from '@tindahanpos/domain';
 import { defineCommand } from '../bus.ts';
 import { authorize } from '../auth/credentials.ts';
-import { Rejection } from '../rejection.ts';
+import { useApproval, type UsedApproval } from './override.ts';
 
 interface MetaRow {
   business_name: string;
@@ -17,7 +17,7 @@ interface MetaRow {
   idle_lock_minutes: number;
 }
 
-export function settingsCommands() {
+export function settingsCommands(clock: Clock) {
   return [
     defineCommand({
       type: 'settings.get',
@@ -53,15 +53,18 @@ export function settingsCommands() {
       payload: COMMANDS['settings.update'].payload,
       execute: (args) => {
         const { business, register, idleLockMinutes, approvalId } = args.payload;
-        if (approvalId !== undefined) {
-          throw new Rejection('APPROVAL_INVALID', 'No approval with this id');
-        }
-        // Every part must be allowed before anything changes (refused as a whole).
+        // Every part must be allowed before anything changes (refused as a whole). An approval
+        // stands in for the idle-lock permission only; it is used last, so a refusal keeps it.
         const needed = new Set<Permission>();
         if (business || register) needed.add('settings.business');
-        if (idleLockMinutes !== undefined) needed.add('settings.idleLock');
-        let actorUserId = '';
+        if (idleLockMinutes !== undefined && approvalId === undefined)
+          needed.add('settings.idleLock');
+        let actorUserId = args.ctx.actor?.userId ?? '';
         for (const permission of needed) actorUserId = authorize(args, permission).userId;
+        let approved: UsedApproval | null = null;
+        if (approvalId !== undefined) {
+          approved = useApproval(args, clock, approvalId, 'settings.update', args.payload);
+        }
 
         const meta = args.db
           .prepare(
@@ -133,6 +136,9 @@ export function settingsCommands() {
             event: 'settings.changed',
             result: 'ok',
             actorUserId,
+            ...(approved
+              ? { approverUserId: approved.approverUserId, reason: approved.reason }
+              : {}),
             target: 'idleLock',
             detail: {
               before: { idleLockMinutes: meta.idle_lock_minutes },

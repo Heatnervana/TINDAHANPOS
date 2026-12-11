@@ -82,3 +82,4 @@ export {
   type Upgrade,
   type UpgradeStep,
 } from './startup.ts';
+export { approvalHash, overrideCommands, useApproval } from './commands/override.ts';

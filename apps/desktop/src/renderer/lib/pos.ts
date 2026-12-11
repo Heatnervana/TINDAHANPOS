@@ -151,6 +151,16 @@ export function errorText(error: CommandError): string {
       return 'You are signed out. Sign in again.';
     case 'SESSION_LOCKED':
       return 'The screen is locked. Unlock it first.';
+    case 'APPROVER_NOT_PERMITTED':
+      return 'This person cannot approve it. Ask a manager or the owner.';
+    case 'SELF_APPROVAL':
+      return 'Another person must approve it.';
+    case 'APPROVAL_EXPIRED':
+      return 'The approval ran out (it lasts one minute). Ask again.';
+    case 'APPROVAL_USED':
+      return 'That approval was already used. Ask again.';
+    case 'APPROVAL_INVALID':
+      return 'The approval does not match this change. Ask again.';
     default:
       return error.message;
   }
