@@ -1,8 +1,38 @@
 # Handoff: current state
 
-**Updated**: 2026-12-11 · **Phase**: S1 in progress. Phases 1–10 of S1 done in the dev build (setup, foundation, US1 setup, US2 accounts, US6 data safety, US3 manager override, US4 audit history, US7 back up now, US5 owner recovery, US8 diagnostics). Phase 11 polish and the ENV-A/VM tasks stay open. **Next: S2 "First sale" (spec, plan, tasks with Spec Kit, then build).** The owner asked to keep going until there is a working prototype (S2 "first sale" after S1).
+**Updated**: 2026-12-11 · **Phase**: S1 phases 1–10 done in the dev build (Phase 11 polish and the ENV-A/VM tasks open). **S2 "First sale" is built as a working prototype** in the dev build (`specs/002-first-sale/`). **The owner has not reviewed the S2 spec, plan or tasks.** They were written and built in one go because the owner asked to "just continue until we have a prototype" and "keep going". The fiscal parts are configurable and unvalidated (UD-01/UD-02 deferred by the owner: "build first"). Nothing claims BIR compliance.
 
-## Current task
+## S2 First sale: state (2026-12-11)
+- **What works** (real app, preview printer):
+  - Products: piece, pack with a piece price, weighed. Owner and manager.
+  - Shift: open with a float; close with a blind count, expected and variance.
+  - Till: scan or search, weight, pack ↔ piece, cart, cash plus recorded GCash/Maya with change, and the senior/PWD discount.
+  - One-transaction, idempotent `sale.complete`.
+  - Printing after the commit through a durable print queue; receipt preview, retry and REPRINT.
+  - Today's receipts; day summary; settings for tax and discount (owner) and printer (owner, manager).
+- **Run it**:
+  ```powershell
+  npm run dev -w @tindahanpos/desktop
+  ```
+  Then follow [quickstart.md](../specs/002-first-sale/quickstart.md). Receipts are written to `<data>\receipts\<store>\<date>\`.
+- **Evidence**: [specs/002-first-sale/evidence/](../specs/002-first-sale/evidence/README.md): one file per story, polish.md and review.md. The README records honestly which tests were written test-first and which after the code.
+- **Review**: the spec review confirmed 12 of 14 spec defects, all written into the spec. The code review confirmed 11 of 15 findings (9 distinct), all fixed with tests; 2 were high. Details in [review.md](../specs/002-first-sale/evidence/review.md).
+- **Checks** (2026-12-11, after the review fixes):
+  - `npm run verify`: 581 passed, 3 todo.
+  - `npm run e2e`: 25 passed, plus the senior/PWD e2e (T038) run on its own.
+  - `npm run fault`: 38 passed (867 s).
+  - Dev-PC timings with 5,000 products: lookup p95 4 ms, `sale.complete` p95 21 ms.
+- **Tasks**: all 48 ticked with evidence (several were written after the code; see the evidence README).
+
+**Open items from S2 (for the owner):**
+1. **Review the S2 spec, plan and tasks.** Open decisions: OD-201 (senior/PWD computation details), OD-202 (ID printed in full on the receipt), OD-203 (cashier closes own shift without a manager: built as yes), OD-204 (carts are not kept across a crash).
+2. No receipt printer has been tested (G-C, UD-08). The Windows raw path is tested up to the bytes and exit codes. Failures before any byte is sent are recorded as `unknown` (rejected review finding); revisit with devices.
+3. "Continues past midnight" follows FR-050's wording (sales on two dates). Should a shift that merely opened before midnight be marked too?
+4. Timing at the minimum PC (ENV-B, SC-002/SC-003) and 100 power cuts (SC-004, ENV-A VM) are still to do.
+5. Not covered by an automated test: the reprint-intent fix and the scan-queue hold (both renderer-only). The renderer has no React test library; adding one needs the owner's OK.
+6. The S2 matrix and other store-building tests made the service suite slower. Its timeout is now 20 s (`vitest.config.ts`).
+
+## S1: last session before S2
 Phases 6–10 were built on 2026-12-11 without stopping between them, as the owner asked:
 - **Phase 6 / US3** manager override ([evidence](../specs/001-store-foundation/evidence/us3-override.md)): `override.request` / `override.cancel`, one-use approvals for one exact payload, 60 s; the "Ask a manager" prompt, used for the idle lock and the audit history.
 - **Phase 7 / US4** audit history ([evidence](../specs/001-store-foundation/evidence/us4-audit.md)): `audit.query`, `audit.people`, `audit.export` (CSV), `audit.verifyChain`, the chain check at start with an owner warning, the Audit history screen.

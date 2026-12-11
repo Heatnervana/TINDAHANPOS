@@ -226,7 +226,7 @@ The S1 monorepo (plan.md § Project Structure): `packages/{contracts,domain,serv
   - `DiscountDialog.tsx` in the till (type, ID number, name);
   - the discount lines in the cart;
   - Settings → "Sales and tax (unvalidated)" for the owner, with the FR-040 notice, the tax status, VAT rate, discount rate and VAT-removal switch.
-- [ ] T038 [US5] e2e `tests/e2e/specs/s2-us5-scpwd.spec.ts`: AC-502 in the default non-VAT store; switch to VAT and check AC-503 on the receipt preview; the receipt shows the ID, the name and the signature line. Evidence `evidence/us5-scpwd.md`
+- [x] T038 [US5] e2e `tests/e2e/specs/s2-us5-scpwd.spec.ts`: AC-502 in the default non-VAT store; switch to VAT and check AC-503 on the receipt preview; the receipt shows the ID, the name and the signature line. Evidence `evidence/us5-scpwd.md` ✓ [evidence](evidence/us5-scpwd.md) (file `s2-scpwd.spec.ts`)
 
 ---
 
@@ -257,8 +257,8 @@ The S1 monorepo (plan.md § Project Structure): `packages/{contracts,domain,serv
 - [x] T044 [P] Performance on the dev PC (SC-002, SC-003): 5,000 synthetic products; time barcode lookup and `sale.complete` (p95). Record the numbers; ENV-B stays open. Evidence `evidence/polish.md` ✓ [evidence](evidence/polish.md) (dev PC only; ENV-B open)
 - [x] T045 [P] Accessibility smoke on the till: keyboard-only sale, visible focus, accessible names (FR-061). Evidence `evidence/polish.md` ✓ [evidence](evidence/polish.md)
 - [x] T046 Code review of S2 (workflow, verified findings), and fixes. Evidence `evidence/review.md` ✓ [evidence](evidence/review.md)
-- [ ] T047 Full verification: `npm run verify`, `npm run e2e`, `npm run fault`, with results recorded in `evidence/polish.md`
-- [ ] T048 Run the prototype (quickstart.md "Run the app") and record it. Update `docs/handoff.md`, `CLAUDE.md` status and `docs/product-plan.md` S2 status. State that the owner has not reviewed the S2 spec and plan, and list the Open Decisions
+- [x] T047 Full verification: `npm run verify`, `npm run e2e`, `npm run fault`, with results recorded in `evidence/polish.md` ✓ [evidence](evidence/polish.md)
+- [x] T048 Run the prototype (quickstart.md "Run the app") and record it. Update `docs/handoff.md`, `CLAUDE.md` status and `docs/product-plan.md` S2 status. State that the owner has not reviewed the S2 spec and plan, and list the Open Decisions ✓ [evidence](evidence/polish.md)
 
 ---
 
