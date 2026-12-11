@@ -100,10 +100,7 @@ export function ProductForm({
     }
     setBusy(false);
     if (!r.ok) {
-      const field = r.error.details?.['field'];
-      if (r.error.code === 'VALIDATION' && typeof field === 'string')
-        setMessage(`${errorText(r.error)} (${field})`);
-      else setMessage(errorText(r.error));
+      setMessage(errorText(r.error));
       return;
     }
     onSaved();

@@ -17,6 +17,7 @@ import {
   pin,
   secret,
 } from '../src/index.ts';
+import { displayName, username } from '../src/commands.ts';
 
 const specDoc = (feature: string) =>
   readFileSync(
@@ -301,4 +302,22 @@ describe('S2 stored results carry no personal data (T009, FR-042)', () => {
     expect(keys).not.toContain('name');
     expect(keys).not.toContain('scpwd');
   });
+});
+
+// S1/T073 review a11y-1 (FR-061): rules the window uses for field errors speak plain English.
+describe('field rules shown to people have plain messages', () => {
+  const rules = { username, displayName, password, pin };
+  const bad = ['', ' ', 'x'.repeat(200), '😀'.repeat(70)];
+  for (const [name, rule] of Object.entries(rules)) {
+    it(name, () => {
+      for (const value of bad) {
+        const r = rule.safeParse(value);
+        if (r.success) continue;
+        for (const issue of r.error.issues)
+          expect(issue.message, `${name} for ${JSON.stringify(value).slice(0, 20)}`).not.toMatch(
+            /^(Too small|Too big|Invalid|Expected)|expected/,
+          );
+      }
+    });
+  }
 });

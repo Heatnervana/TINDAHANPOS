@@ -13,8 +13,15 @@ export const username = z
   .trim()
   .toLowerCase()
   .regex(/^[a-z0-9._-]{3,32}$/, '3–32 characters: letters, digits, dot, dash or underscore');
-export const displayName = z.string().trim().min(1).max(60);
-export const password = z.string().min(8, 'At least 8 characters').max(128);
+export const displayName = z
+  .string()
+  .trim()
+  .min(1, 'Enter a name')
+  .max(60, 'At most 60 characters');
+export const password = z
+  .string()
+  .min(8, 'At least 8 characters')
+  .max(128, 'At most 128 characters');
 export const pin = z.string().regex(/^\d{4,6}$/, '4–6 digits');
 /** A secret typed at sign-in or approval; its rule (PIN or password) depends on the account. */
 export const secret = z.string().min(1).max(128);

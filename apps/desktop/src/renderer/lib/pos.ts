@@ -2,7 +2,7 @@
 // retryable failure reuses it (the service then never repeats the effect), anything else gets a new one.
 // While someone is signed in, every request carries the session token (kept in memory only).
 import { newUuidV7, type CommandError, type ResponseEnvelope } from '@tindahanpos/contracts';
-import { canonicalJson, formatPeso, manilaBusinessTime } from '@tindahanpos/domain';
+import { canonicalJson } from '@tindahanpos/domain';
 
 export type Outcome<T> = { ok: true; result: T } | { ok: false; error: CommandError };
 
@@ -136,84 +136,5 @@ export interface SignedIn {
   permissions: string[];
 }
 
-/** Plain words for the codes a person can act on; anything else falls back to the service message. */
-export function errorText(error: CommandError): string {
-  switch (error.code) {
-    case 'SERVICE_UNAVAILABLE':
-      // The request may or may not have been carried out; retrying with the same opId is safe.
-      return 'The store service did not answer. Try again: it will not be done twice.';
-    case 'INTERNAL':
-      return 'Something went wrong in the store service. Nothing was saved. Try again.';
-    case 'DISK_CRITICAL':
-      return 'The disk is almost full. Free some space, then try again. Nothing was saved.';
-    case 'ALREADY_SET_UP':
-      return 'This PC already has a store. Restart the app to sign in to it.';
-    case 'TRAINING_UNAVAILABLE':
-      return 'The training store is not available on this PC.';
-    case 'BAD_CREDENTIALS':
-      return 'That PIN or password is not right. Try again.';
-    case 'LOCKED_OUT': {
-      const wait = Number(error.details?.['retryAfterSec'] ?? 0);
-      return `Too many wrong tries. Wait ${wait > 60 ? `${Math.ceil(wait / 60)} minutes` : `${wait} seconds`}, then try again.`;
-    }
-    case 'PERMISSION_DENIED':
-      return 'Your role cannot do this. Ask the owner.';
-    case 'USERNAME_TAKEN':
-      return 'Someone already uses this username. Pick another one.';
-    case 'NOT_SIGNED_IN':
-    case 'SESSION_ENDED':
-      return 'You are signed out. Sign in again.';
-    case 'SESSION_LOCKED':
-      return 'The screen is locked. Unlock it first.';
-    case 'APPROVER_NOT_PERMITTED':
-      return 'This person cannot approve it. Ask a manager or the owner.';
-    case 'SELF_APPROVAL':
-      return 'Another person must approve it.';
-    case 'APPROVAL_EXPIRED':
-      return 'The approval ran out (it lasts one minute). Ask again.';
-    case 'APPROVAL_USED':
-      return 'That approval was already used. Ask again.';
-    case 'BAD_RECOVERY_CODE':
-      return 'That recovery code does not work. Check each character and try again.';
-    case 'APPROVAL_INVALID':
-      return 'The approval does not match this change. Ask again.';
-    // S2 First Sale (spec FR-060: say what happened and what to do)
-    case 'NOT_FOUND':
-      return 'That record was not found. Refresh and try again.';
-    case 'BARCODE_TAKEN': {
-      const name = error.details?.['productName'];
-      return `This barcode is already used${typeof name === 'string' ? ` by ${name}` : ''}. Use another code or change that product first.`;
-    }
-    case 'OPENING_STOCK_LOCKED':
-      return 'Opening stock can only be entered before the product has any stock movement.';
-    case 'SHIFT_ALREADY_OPEN': {
-      const name = error.details?.['name'];
-      const at = error.details?.['openedUtc'];
-      const since =
-        typeof at === 'string' ? ` since ${manilaBusinessTime(Date.parse(at)).slice(11, 16)}` : '';
-      return `A shift is already open${typeof name === 'string' ? ` (${name}${since})` : ''}. Close it first.`;
-    }
-    case 'SHIFT_CLOSED':
-      return 'This shift is already closed.';
-    case 'NO_OPEN_SHIFT':
-      return 'There is no open shift. Open a shift first, then complete the sale.';
-    case 'SHIFT_NOT_YOURS':
-      return 'This shift belongs to someone else. They must close it before you can sell.';
-    case 'SHIFT_CHANGED':
-      return 'The shift changed while you were selling. Check the shift, then complete the sale again.';
-    case 'PRICE_CHANGED':
-      return 'A price changed while you were selling. The cart now shows the new prices. Check the total and complete the sale again.';
-    case 'PRODUCT_INACTIVE':
-      return 'A product in the cart was turned off. Remove it, then complete the sale again.';
-    case 'TOTAL_CHANGED': {
-      const net = error.details?.['net'];
-      return `The total changed${typeof net === 'number' ? ` to ${formatPeso(net)}` : ''} (a setting or product changed). Check it with the customer and complete the sale again.`;
-    }
-    case 'PAYMENT_SHORT':
-      return 'The payment is less than the total. Enter more cash or another payment.';
-    case 'PRINT_NOT_RETRYABLE':
-      return 'This receipt cannot be printed again as an original. Use Reprint instead.';
-    default:
-      return error.message;
-  }
-}
+/** Plain words for every rejection code (T069a, FR-061). */
+export { errorText } from '../messages/en.ts';
