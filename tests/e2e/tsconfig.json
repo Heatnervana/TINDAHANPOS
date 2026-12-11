@@ -4,5 +4,12 @@
     "types": ["node"],
     "lib": ["ES2024", "DOM"]
   },
-  "include": ["playwright.config.ts", "specs", "support", "../../apps/desktop/src/preload/api.d.ts"]
+  "include": [
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "specs",
+    "perf",
+    "support",
+    "../../apps/desktop/src/preload/api.d.ts"
+  ]
 }

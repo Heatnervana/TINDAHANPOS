@@ -196,11 +196,11 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 
 ## Phase 11: Polish & Cross-Cutting Concerns
 
-- [ ] T069a [P] Plain-language message catalogue `apps/desktop/src/renderer/messages/en.ts` for every rejection code, reviewed against FR-061 (what happened + what to do), with a test that every code has a message
-- [ ] T070 [P] Accessibility pass on all S1 screens: axe in e2e, NVDA smoke, Impeccable `audit` against DESIGN.md (FR-060). Evidence in `evidence/a11y.md`
-- [ ] T071 [P] Performance on ENV-B with the T010 dataset: SC-002 timings and the S1 command round-trip p95 < 50 ms (plan). Evidence in `evidence/perf.md`
-- [ ] T072 Link the SPK-03 evidence (T076) and the SC-003 aggregate report (T027, T027a, T027b, T044, T061)
-- [ ] T073 Independent review: ECC `ecc-security-review` on auth, overrides, IPC and preload; optional `ponytail-review` on the diff; record the findings and their resolution
+- [x] T069a [P] Plain-language message catalogue `apps/desktop/src/renderer/messages/en.ts` for every rejection code, reviewed against FR-061 (what happened + what to do), with a test that every code has a message — ✅ [evidence](evidence/polish.md) (2026-12-11: every code has a message; test written first)
+- [ ] T070 [P] Accessibility pass on all S1 screens: axe in e2e, NVDA smoke, Impeccable `audit` against DESIGN.md (FR-060). Evidence in `evidence/a11y.md` *Partly done 2026-12-11 ([evidence](evidence/polish.md)): static audit, 9 of 10 findings confirmed and fixed, token contrast test, e2e `s1-a11y.spec.ts`. Open: axe (needs the owner's OK for a dev dependency), NVDA, display scaling*
+- [ ] T071 [P] Performance on ENV-B with the T010 dataset: SC-002 timings and the S1 command round-trip p95 < 50 ms (plan). Evidence in `evidence/perf.md` *Dev-PC part done 2026-12-11 ([evidence](evidence/polish.md)): cold start misses SC-002 with 250k entries (startup checks); owner decision pending. Open: ENV-B*
+- [ ] T072 Link the SPK-03 evidence (T076) and the SC-003 aggregate report (T027, T027a, T027b, T044, T061) *Partial 2026-12-11: [sc-003.md](evidence/sc-003.md) combines the process-kill results. Open: T027b power-off and SPK-03 (T076)*
+- [x] T073 Independent review: ECC `ecc-security-review` on auth, overrides, IPC and preload; optional `ponytail-review` on the diff; record the findings and their resolution — ✅ [evidence](evidence/polish.md) (2026-12-11: 4 of 9 security findings confirmed, all fixed or recorded; `ponytail-review` not run)
 - [ ] T074 Usability test on ENV-B with 3 non-technical testers: keyboard-only (SC-006) and unaided install-to-first-sign-in under 10 min (SC-001)
 - [ ] T075 Run quickstart.md end to end on ENV-A; update docs/handoff.md and the release evidence table rows that S1 covers (REL-01, REL-02, REL-10, REL-11 uninstall/reinstall part, REL-14, REL-16 for S1 screens)
 

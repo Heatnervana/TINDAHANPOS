@@ -1,6 +1,22 @@
 # Handoff: current state
 
-**Updated**: 2026-12-11 · **Phase**: S1 phases 1–10 done in the dev build (Phase 11 polish and the ENV-A/VM tasks open). **S2 "First sale" is a working prototype in the dev build** (`specs/002-first-sale/`), **accepted by the owner as the S2 baseline on 2026-12-11** (after it was built). The fiscal parts stay configurable and unvalidated (UD-02 deferred: "build first"); nothing claims BIR compliance.
+**Updated**: 2026-12-11 · **Phase**: S1 phases 1–10 done in the dev build; Phase 11: T069a and T073 done, T070–T072 partly done, T074–T075 need VMs or testers. **S2 "First sale" is a working prototype in the dev build** (`specs/002-first-sale/`), **accepted by the owner as the S2 baseline on 2026-12-11** (after it was built). The fiscal parts stay configurable and unvalidated (UD-02 deferred: "build first"); nothing claims BIR compliance.
+
+## S1 Phase 11 polish (2026-12-11, after S2 was accepted)
+- **Done**:
+  - T069a: a message catalogue for every rejection code.
+  - T073: independent security review; 4 findings confirmed and fixed (the default menu, the renderer crash, the clock set back, the lockout audit flood).
+  - Most of T070: 9 accessibility findings fixed, a token contrast test, a new `field` border token in DESIGN.md, and an e2e test.
+  - Evidence: [polish.md](../specs/001-store-foundation/evidence/polish.md).
+- **Partly done**:
+  - T071, the dev-PC timings. **SC-002 is not met with 250,000 audit entries**: cold start reaches about 11 s, because `quick_check` (about 3 s) and the whole-chain check (about 4–5 s) run at every start. Fixing it changes the accepted contract ("verify the whole chain at start"), so **the owner must decide**: check in the background after opening, check incrementally from a checkpoint, or relax SC-002.
+  - T072: [sc-003.md](../specs/001-store-foundation/evidence/sc-003.md).
+- **Needs the owner**:
+  - an OK to add the dev dependency `@axe-core/playwright` (T070);
+  - NVDA installed for the screen-reader smoke test.
+- **Needs VMs or people**: T071 on ENV-B, T072 power-off runs and SPK-03, T074 (3 testers), T075 (ENV-A quickstart).
+- **Not fixed**: the forward clock-skip half of auth-1 (a monotonic deadline). It is outside the threat model in ADR-0003; left for the owner.
+- **Perf harness**: `packages/service/perf/s1-fixture.perf.ts`, then `tests/e2e/perf/s1.perf.spec.ts`. Steps are in polish.md.
 
 ## S2 First sale: state (2026-12-11)
 - **What works** (real app, preview printer):
