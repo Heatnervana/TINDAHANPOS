@@ -8,6 +8,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   protocol,
   session,
   type IpcMainEvent,
@@ -131,6 +132,9 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault());
 });
 
+const MAX_RENDERER_CRASHES = 3;
+const RENDERER_CRASH_WINDOW_MS = 60_000;
+
 async function createWindow(): Promise<void> {
   const win = new BrowserWindow({
     width: 1366,
@@ -151,6 +155,24 @@ async function createWindow(): Promise<void> {
     },
   });
   mainWindow = win;
+  // A crashed or killed window reloads by itself (review T073 electron-ipc-2). The service ended its
+  // sessions, so it opens on the sign-in screen; saved sales are in the store. A window that keeps
+  // crashing is not reloaded in a loop.
+  const crashes: number[] = [];
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit' || win.isDestroyed()) return;
+    const now = Date.now();
+    while (crashes.length > 0 && now - crashes[0]! > RENDERER_CRASH_WINDOW_MS) crashes.shift();
+    crashes.push(now);
+    if (crashes.length > MAX_RENDERER_CRASHES) {
+      dialog.showErrorBox(
+        'TindahanPOS',
+        'The window stopped working several times. Close TindahanPOS and open it again. Sales that were completed are saved.',
+      );
+      return;
+    }
+    win.webContents.reload();
+  });
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
@@ -169,6 +191,9 @@ app.on('window-all-closed', () => app.quit());
 // No top-level await: test harnesses (Playwright _electron) hold the 'ready' event until the main
 // module has finished evaluating, so awaiting it at the top level would deadlock.
 void app.whenReady().then(async () => {
+  // No menu at all (review T073 electron-ipc-1): Electron's default one has Reload (Ctrl+R), Close
+  // (Ctrl+W) and Help links that open a web browser, even when the bar is hidden.
+  Menu.setApplicationMenu(null);
   // The UI never needs camera, microphone, notifications, USB, HID or any other permission.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
     callback(false),

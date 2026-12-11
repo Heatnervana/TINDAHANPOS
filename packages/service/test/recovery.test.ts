@@ -118,6 +118,26 @@ describe('wrong codes are delayed like sign-in (AC-502)', () => {
     expect(JSON.stringify(fx.audit())).not.toContain('AAAAA');
   });
 
+  it('caps the wait when the PC clock is set back (review T073 auth-1)', () => {
+    const { fx, recover } = setup();
+    for (let i = 0; i < 5; i++) recover('AAAAA-BBBBB-CCCCC-DDDDD');
+    fx.clock.jumpWall(-24 * 3_600_000);
+    expect(recover(fx.recoveryCode)).toMatchObject({
+      error: { code: 'LOCKED_OUT', details: { retryAfterSec: 30 } },
+    });
+    fx.clock.advance(30_001);
+    expect(recover(fx.recoveryCode)).toMatchObject({ status: 'ok' });
+  });
+
+  it('writes one audit entry per lockout, not one per refused try (review T073 recovery-2)', () => {
+    const { fx, recover } = setup();
+    for (let i = 0; i < 5; i++) recover('AAAAA-BBBBB-CCCCC-DDDDD');
+    const before = fx.audit().length;
+    for (let i = 0; i < 50; i++)
+      expect(recover('AAAAA-BBBBB-CCCCC-DDDDD')).toMatchObject({ error: { code: 'LOCKED_OUT' } });
+    expect(fx.audit().length - before).toBe(1);
+  });
+
   it('the delay survives a restart', () => {
     const { fx, recover } = setup();
     for (let i = 0; i < 5; i++) recover('AAAAA-BBBBB-CCCCC-DDDDD');

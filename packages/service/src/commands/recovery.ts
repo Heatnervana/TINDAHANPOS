@@ -6,7 +6,7 @@
 import { COMMANDS, newUuidV7 } from '@tindahanpos/contracts';
 import { secretIssue, type Clock } from '@tindahanpos/domain';
 import { defineCommand, type HandlerArgs } from '../bus.ts';
-import { checkSecret, delayAfter } from '../auth/credentials.ts';
+import { checkSecret, delayAfter, firstRefusalOfLockout, waitLeft } from '../auth/credentials.ts';
 import type { Sessions } from '../auth/sessions.ts';
 import { Rejection } from '../rejection.ts';
 import { hashSecret, newRecoveryCode, normalizeRecoveryCode, verifySecret } from '../secrets.ts';
@@ -79,10 +79,15 @@ export function recoveryCommands(sessions: Sessions, clock: Clock) {
           failed({ reason: row ? 'no_owner' : 'no_code' });
           throw badCode();
         }
-        const lockedUntil = row.locked_until_utc ? Date.parse(row.locked_until_utc) : 0;
-        if (lockedUntil > nowMs) {
-          const retryAfterSec = Math.ceil((lockedUntil - nowMs) / 1000);
-          failed({ reason: 'waiting', retryAfterSec });
+        const { retryAfterSec, cutTo } = waitLeft(row.locked_until_utc, row.failed_count, nowMs);
+        if (cutTo)
+          args.db
+            .prepare('UPDATE recovery_code SET locked_until_utc = ? WHERE code_id = ?')
+            .run(cutTo, row.code_id);
+        if (retryAfterSec > 0) {
+          const until = cutTo ?? row.locked_until_utc ?? '';
+          if (firstRefusalOfLockout(`recovery_code:${row.code_id}`, until))
+            failed({ reason: 'waiting', retryAfterSec });
           throw new Rejection('LOCKED_OUT', 'Too many wrong codes. Wait, then try again.', {
             retryable: true,
             keepEffects: true,

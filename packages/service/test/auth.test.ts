@@ -154,6 +154,42 @@ describe('sign-in (AC-204, R-5, R-6)', () => {
     ).toEqual({ failed_count: 0, locked_until_utc: null });
   });
 
+  it('caps the wait at the delay it was given when the PC clock is set back (review T073 auth-1)', () => {
+    const fx = realStore();
+    const ids = fx.staff();
+    const attempt = (secret: string) => fx.w('auth.signIn', { userId: ids.cashier, secret });
+    for (let i = 0; i < 5; i++) attempt('0000'); // 30 s wait
+    fx.clock.jumpWall(-24 * 3_600_000); // the owner corrects a clock that was a day fast
+    expect(attempt(PINS.cashier)).toMatchObject({
+      error: { code: 'LOCKED_OUT', details: { retryAfterSec: 30 } },
+    });
+    fx.clock.advance(30_000);
+    expect(attempt(PINS.cashier)).toMatchObject({ status: 'ok' });
+  });
+
+  it('writes one audit entry per lockout, not one per refused try (review T073 recovery-2)', () => {
+    const fx = realStore();
+    const ids = fx.staff();
+    const attempt = (secret: string) => fx.w('auth.signIn', { userId: ids.cashier, secret });
+    for (let i = 0; i < 5; i++) attempt('0000');
+    const waiting = () =>
+      fx
+        .audit()
+        .filter(
+          (a) => a.event === 'auth.signin_failed' && a.detail_json.includes('"reason":"waiting"'),
+        ).length;
+    const before = fx.audit().length;
+    for (let i = 0; i < 50; i++)
+      expect(attempt(PINS.cashier)).toMatchObject({ error: { code: 'LOCKED_OUT' } });
+    expect(waiting()).toBe(1);
+    expect(fx.audit().length - before).toBe(1);
+    // The next lockout is recorded again.
+    fx.clock.advance(30_000);
+    attempt('0000');
+    attempt(PINS.cashier);
+    expect(waiting()).toBe(2);
+  });
+
   it('keeps the delay across a service restart', () => {
     const fx = realStore();
     const ids = fx.staff();

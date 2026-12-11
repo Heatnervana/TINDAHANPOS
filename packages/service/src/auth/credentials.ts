@@ -17,6 +17,40 @@ export function delayAfter(failedCount: number): number {
   return Math.min(FIRST_DELAY_SEC * 2 ** (failedCount - FREE_ATTEMPTS), MAX_DELAY_SEC);
 }
 
+/**
+ * The wait still to run for a stored deadline, never longer than the delay the failures earned. The
+ * deadline is wall-clock time; a PC clock set back would otherwise stretch it to hours or days (review
+ * T073 auth-1). `cutTo` is the shortened deadline to store when the stored one was too far ahead.
+ */
+export function waitLeft(
+  lockedUntilUtc: string | null,
+  failedCount: number,
+  nowMs: number,
+): { retryAfterSec: number; cutTo: string | null } {
+  const until = lockedUntilUtc ? Date.parse(lockedUntilUtc) : 0;
+  if (!(until > nowMs)) return { retryAfterSec: 0, cutTo: null };
+  const capMs = delayAfter(failedCount) * 1000;
+  if (until - nowMs > capMs)
+    return {
+      retryAfterSec: Math.ceil(capMs / 1000),
+      cutTo: capMs > 0 ? new Date(nowMs + capMs).toISOString() : null,
+    };
+  return { retryAfterSec: Math.ceil((until - nowMs) / 1000), cutTo: null };
+}
+
+/**
+ * True for the first refused try of one lockout (per account or recovery code). The others are not
+ * audited: a refused try costs no hashing, so auditing each one would let anyone at the sign-in
+ * screen fill the append-only audit table (review T073 recovery-2). Kept per service run; after a
+ * restart the next refused try is recorded once more.
+ */
+const auditedLockouts = new Map<string, string>();
+export function firstRefusalOfLockout(key: string, lockedUntilUtc: string): boolean {
+  if (auditedLockouts.get(key) === lockedUntilUtc) return false;
+  auditedLockouts.set(key, lockedUntilUtc);
+  return true;
+}
+
 export interface UserRow {
   user_id: string;
   username: string;
@@ -67,10 +101,15 @@ export function checkSecret(
     failed({ reason: user ? 'inactive' : 'unknown' });
     throw badCredentials();
   }
-  const lockedUntil = user.locked_until_utc ? Date.parse(user.locked_until_utc) : 0;
-  if (lockedUntil > nowMs) {
-    const retryAfterSec = Math.ceil((lockedUntil - nowMs) / 1000);
-    failed({ reason: 'waiting', retryAfterSec });
+  const { retryAfterSec, cutTo } = waitLeft(user.locked_until_utc, user.failed_count, nowMs);
+  if (cutTo)
+    args.db
+      .prepare('UPDATE app_user SET locked_until_utc = ? WHERE user_id = ?')
+      .run(cutTo, user.user_id);
+  if (retryAfterSec > 0) {
+    const until = cutTo ?? user.locked_until_utc ?? '';
+    if (firstRefusalOfLockout(`user:${user.user_id}`, until))
+      failed({ reason: 'waiting', retryAfterSec });
     throw new Rejection('LOCKED_OUT', 'Too many wrong attempts. Wait, then try again.', {
       retryable: true,
       keepEffects: true,
