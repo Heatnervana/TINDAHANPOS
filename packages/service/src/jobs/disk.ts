@@ -65,6 +65,7 @@ export function fileSystemDiskMonitor(
   dataDir: string,
   dbFile: string | null,
   nowMs: () => number = Date.now,
+  freeBytes?: () => number,
 ): DiskMonitor {
   const size = (f: string) => {
     try {
@@ -75,10 +76,12 @@ export function fileSystemDiskMonitor(
   };
   return new DiskMonitor({
     nowMs,
-    freeBytes: () => {
-      const s = statfsSync(dataDir);
-      return s.bavail * s.bsize;
-    },
+    freeBytes:
+      freeBytes ??
+      (() => {
+        const s = statfsSync(dataDir);
+        return s.bavail * s.bsize;
+      }),
     dbBytes: () => (dbFile ? size(dbFile) + size(`${dbFile}-wal`) : 0),
   });
 }

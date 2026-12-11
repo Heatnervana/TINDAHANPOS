@@ -175,12 +175,17 @@ void app.whenReady().then(async () => {
     {
       onFatal: (reason) => {
         const holder = reason.holder as { user?: string } | null | undefined;
-        dialog.showErrorBox(
-          'TindahanPOS',
+        const message =
           reason.code === 'ALREADY_RUNNING'
             ? `TindahanPOS is already open on this PC${holder?.user ? ` (Windows user ${holder.user})` : ''}. Close it there first.`
-            : 'TindahanPOS could not start its store service. Restart the PC; if this keeps happening, contact support.',
-        );
+            : 'TindahanPOS could not start its store service. Restart the PC; if this keeps happening, contact support.';
+        // e2e (T046): an unpackaged build can print the message instead of a modal box, which a
+        // test cannot dismiss. A packaged build always shows the box.
+        if (!app.isPackaged && process.env['TINDAHANPOS_FATAL_TO_STDERR'] === '1') {
+          process.stderr.write(`TINDAHANPOS_FATAL ${reason.code}: ${message}\n`);
+        } else {
+          dialog.showErrorBox('TindahanPOS', message);
+        }
         app.exit(4);
       },
     },

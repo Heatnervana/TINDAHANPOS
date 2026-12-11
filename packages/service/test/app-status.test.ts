@@ -81,7 +81,7 @@ describe('app.status modes', () => {
     expect((await modeOf(root)).status).toMatchObject({ result: { mode: 'recovery' } });
   });
 
-  it('recovery (refused) when the store was written by a newer app (FR-042)', async () => {
+  it('refused when the store was written by a newer app (FR-042)', async () => {
     const root = tempDir();
     const { storeId } = createStore(
       { root, appVersion: 't', clock: systemClock },
@@ -91,7 +91,9 @@ describe('app.status modes', () => {
     const db = openStore(path.join(root, 'stores', storeId, 'store.db'));
     db.pragma('user_version = 99');
     db.close();
-    expect((await modeOf(root)).status).toMatchObject({ result: { mode: 'recovery' } });
+    expect((await modeOf(root)).status).toMatchObject({
+      result: { mode: 'refused', problem: { reason: 'newerSchema' } },
+    });
   });
 
   it('upgradeFailed when a migration fails, leaving the data as it was (AC-602)', async () => {

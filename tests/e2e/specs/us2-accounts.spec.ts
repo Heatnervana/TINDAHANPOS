@@ -1,48 +1,10 @@
 // T038: US2 in the real app, keyboard only: the owner creates a cashier, the cashier signs in with a
 // PIN, Ctrl+L locks, another user takes over from the lock screen (AC-201, AC-203, AC-204), and a
 // service restart signs everyone out with the restart notice (AC-207).
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { launchApp, servicePid } from '../support/app.ts';
+import { OWNER_PASSWORD, setUpStore, STORE, tabTo } from '../support/setup.ts';
 
-const STORE = 'Sari-Sari ni Aling Nena';
-const OWNER_PASSWORD = 'synthetic-pass-1';
-
-/** Presses Tab until `target` has focus: proves it is reachable by keyboard, in tab order. */
-async function tabTo(page: Page, target: Locator, max = 25): Promise<void> {
-  for (let i = 0; i < max; i++) {
-    if (await target.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press('Tab');
-  }
-  await expect(target).toBeFocused();
-}
-
-/** First-run setup by keyboard; afterwards the owner is signed in (AC-102). */
-async function setUpStore(
-  page: Page,
-  lockDuringRecoveryCode?: (page: Page) => Promise<void>,
-): Promise<void> {
-  await expect(page.getByTestId('start-setup')).toBeFocused();
-  await page.keyboard.press('Enter');
-  await page.keyboard.type(STORE);
-  await page.keyboard.press('Tab');
-  await page.keyboard.type('Purok 3, Barangay Uno');
-  await page.keyboard.press('Enter');
-  await expect(page.getByLabel('Register name')).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByLabel('Your name')).toBeFocused();
-  for (const value of ['Nena Santos', 'nena', OWNER_PASSWORD, OWNER_PASSWORD]) {
-    await page.keyboard.type(value);
-    await page.keyboard.press('Tab');
-  }
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('recovery-saved')).toBeFocused();
-  await lockDuringRecoveryCode?.(page);
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('home')).toBeVisible();
-  await expect(page.getByTestId('signed-in-as')).toHaveText('Nena Santos · Owner');
-}
 
 test('owner adds a cashier; PIN sign-in, Ctrl+L lock, unlock and switch user, all by keyboard', async () => {
   const { app, close } = await launchApp();

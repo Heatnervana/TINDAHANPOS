@@ -128,7 +128,7 @@ Written in the same transaction as the command's effects. Rejections caused by v
 | path | TEXT | |
 | size_bytes | INTEGER | |
 | verified | INTEGER | The integrity check and table row counts match the source at the backup point |
-| detail_json | TEXT | Counts per table |
+| detail_json | TEXT | Counts per table (`pre_migration`: `{ fromVersion, toVersion, counts }`) |
 | created_utc | TEXT | |
 
 ## State transitions

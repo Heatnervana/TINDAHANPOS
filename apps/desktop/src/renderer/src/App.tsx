@@ -8,6 +8,8 @@ import { SettingsScreen } from '../features/settings/SettingsScreen.tsx';
 import { RecoveryCode } from '../features/setup/RecoveryCode.tsx';
 import { SetupWizard } from '../features/setup/SetupWizard.tsx';
 import { TrainingBanner } from '../features/setup/TrainingBanner.tsx';
+import { DiskBanner } from '../features/startup/DiskBanner.tsx';
+import { StoreProblem } from '../features/startup/StoreProblem.tsx';
 import { Welcome } from '../features/setup/Welcome.tsx';
 import { UsersScreen, type MeChange } from '../features/users/UsersScreen.tsx';
 import {
@@ -29,6 +31,7 @@ const MODE_TEXT: Record<AppStatus['mode'], string> = {
   ready: 'Store ready',
   training: 'Training store',
   recovery: 'Recovery mode',
+  refused: 'Store not opened: it needs a newer version',
   upgradeFailed: 'Upgrade could not be completed',
 };
 
@@ -126,6 +129,19 @@ export function App() {
     };
   }, []);
 
+  // AC-606: the service sends disk.state when the margin changes (and to a window that connects);
+  // a status query also carries it.
+  useEffect(
+    () =>
+      window.pos.on('disk.state', (data) => {
+        const state = data['state'];
+        if (state === 'ok' || state === 'warning' || state === 'critical') {
+          setStatus((s) => (s ? { ...s, diskState: state } : s));
+        }
+      }),
+    [],
+  );
+
   // What the service says about this window's session, as an event or as a refused request.
   useEffect(() => {
     const offLocked = window.pos.on('session.locked', () => {
@@ -189,6 +205,7 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       {status?.mode === 'training' && <TrainingBanner />}
+      <DiskBanner state={status?.diskState ?? 'ok'} />
       {working && auth && view.kind === 'status' && renderBar(auth.me)}
       {renderView()}
       <footer className="flex justify-between gap-4 border-t border-rule-2 px-6 py-2 text-label text-muted">
@@ -334,23 +351,9 @@ export function App() {
         );
       }
       case 'recovery':
-        return (
-          <Screen title="TindahanPOS cannot open the store">
-            <p data-testid="recovery-mode">
-              The store data could not be opened safely, so nothing was changed. Ask your support
-              person for help. Your data has not been deleted.
-            </p>
-          </Screen>
-        );
+      case 'refused':
       case 'upgradeFailed':
-        return (
-          <Screen title="The update could not be finished">
-            <p>
-              The store data is unchanged and still at its previous version. Ask your support person
-              for help before using this PC for sales.
-            </p>
-          </Screen>
-        );
+        return <StoreProblem status={s} mode={s.mode} />;
     }
   }
 }

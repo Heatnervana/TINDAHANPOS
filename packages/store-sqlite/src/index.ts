@@ -12,6 +12,7 @@ export {
 } from './audit.ts';
 export { openStore, withImmediate, type Db, type OpenOptions } from './connection.ts';
 export {
+  checkLedger,
   migrate,
   MigrationError,
   schemaVersion,
@@ -20,3 +21,10 @@ export {
   type MigrationErrorCode,
 } from './migrate.ts';
 export { MIGRATIONS, type Migration } from './migrations.ts';
+export {
+  partialPathOf,
+  snapshotStore,
+  SnapshotError,
+  tableCounts,
+  type SnapshotResult,
+} from './snapshot.ts';

@@ -1,11 +1,13 @@
 // T032: app.status and the sign-in list (data-model.md state diagram; AC-105).
 // Modes: noStore | ready | training | recovery | upgradeFailed. The full startup checks (integrity,
 // audit chain, pre-migration snapshot) are T048; until then the host opens the store and migrates.
-import { COMMANDS } from '@tindahanpos/contracts';
+import { COMMANDS, type ResultOf } from '@tindahanpos/contracts';
 import type { Db } from '@tindahanpos/store-sqlite';
 import { defineCommand } from '../bus.ts';
 
-export type AppMode = 'noStore' | 'ready' | 'training' | 'recovery' | 'upgradeFailed';
+import type { ProblemReason, StartProblem } from '../startup.ts';
+
+export type AppMode = 'noStore' | 'ready' | 'training' | 'recovery' | 'refused' | 'upgradeFailed';
 
 export interface AppStatus {
   mode: AppMode;
@@ -13,7 +15,15 @@ export interface AppStatus {
   appVersion: string;
   schemaVersion: number | null;
   diskState: 'ok' | 'warning' | 'critical';
+  /** Why the store is not open (recovery, refused, upgradeFailed). */
+  problem?: StartProblem;
 }
+
+// Compile-time check: the modes and problem reasons here and in the contract are the same set.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type Contract = ResultOf<'app.status'>;
+true satisfies Same<AppMode, Contract['mode']>;
+true satisfies Same<ProblemReason, NonNullable<Contract['problem']>['reason']>;
 
 export function statusCommand(status: () => AppStatus) {
   return defineCommand({

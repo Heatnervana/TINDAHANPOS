@@ -54,3 +54,21 @@ export {
   type StoreRuntime,
   type StoreRuntimeOptions,
 } from './runtime.ts';
+export {
+  MachineAuditLog,
+  verifyMachineAudit,
+  type MachineAuditCheck,
+  type MachineAuditEntry,
+  type MachineAuditInput,
+} from './machine-audit.ts';
+export {
+  KEEP_SNAPSHOTS,
+  pruneSnapshots,
+  startStore,
+  type ProblemReason,
+  type StartOptions,
+  type StartOutcome,
+  type StartProblem,
+  type Upgrade,
+  type UpgradeStep,
+} from './startup.ts';

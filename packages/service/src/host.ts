@@ -18,14 +18,8 @@ import {
   type ResponseEnvelope,
   type ServiceEvent,
 } from '@tindahanpos/contracts';
-import { systemClock, type Clock } from '@tindahanpos/domain';
-import {
-  migrate,
-  MigrationError,
-  openStore,
-  schemaVersion,
-  type Db,
-} from '@tindahanpos/store-sqlite';
+import { systemClock, type Clock, type JsonValue } from '@tindahanpos/domain';
+import { migrate, openStore, schemaVersion, type Db } from '@tindahanpos/store-sqlite';
 import type { CallContext } from './bus.ts';
 import type { AppMode, AppStatus } from './commands/app-status.ts';
 import type { StoreDeps } from './commands/build-store.ts';
@@ -41,6 +35,8 @@ import {
 } from './store-files.ts';
 import { fileSystemDiskMonitor, type DiskMonitor, type DiskState } from './jobs/disk.ts';
 import { Logger } from './log.ts';
+import { MachineAuditLog } from './machine-audit.ts';
+import { startStore, type StartProblem } from './startup.ts';
 import { createStoreRuntime, type StoreRuntime } from './runtime.ts';
 
 export interface HostPort {
@@ -86,9 +82,15 @@ interface OpenedStore {
 
 export function startServiceHost(
   parent: HostParent,
-  options: { nowMs?: () => number } = {},
+  options: {
+    nowMs?: () => number;
+    /** Free bytes on the data drive; tests stub it (T047). Default: the real drive. */
+    freeBytes?: () => number;
+  } = {},
 ): ServiceHost {
   const nowMs = options.nowMs ?? Date.now;
+  const monitor = (dataDir: string, dbFile: string | null) =>
+    fileSystemDiskMonitor(dataDir, dbFile, nowMs, options.freeBytes);
   const ports = new Map<HostPort, CallContext>();
   let config: HostConfig | null = null;
   let log: Logger | null = null;
@@ -101,6 +103,10 @@ export function startServiceHost(
   let mode: AppMode = 'noStore';
   let current: OpenedStore | null = null;
   let schema: number | null = null;
+  let problem: StartProblem | null = null;
+  let machineAudit: MachineAuditLog | null = null;
+  /** While a store is being opened (an upgrade may take a while), requests wait for it. */
+  let opening: Promise<void> | null = null;
 
   const broadcast = (event: ServiceEvent) => {
     for (const port of ports.keys()) port.post({ event });
@@ -138,10 +144,15 @@ export function startServiceHost(
       return;
     }
     releaseLock = lock.release;
-    disk = fileSystemDiskMonitor(cfg.dataDir, null, nowMs);
+    machineAudit = new MachineAuditLog(path.join(cfg.dataDir, 'machine-audit.log'), clock);
+    recordMachine('service.restarted', 'ok', {
+      appVersion: cfg.appVersion,
+      buildId: cfg.buildId,
+    });
+    disk = monitor(cfg.dataDir, null);
     const removed = cleanPending(cfg.dataDir);
     if (removed.length > 0) log.warn('removed unfinished setup folders', { count: removed.length });
-    loadActiveStore();
+    await loadActiveStore();
     pollDisk();
     timer = setInterval(pollDisk, DISK_POLL_MS);
     timer.unref();
@@ -189,12 +200,47 @@ export function startServiceHost(
       appVersion: config?.appVersion ?? 'unknown',
       schemaVersion: schema,
       diskState: disk?.state() ?? 'ok',
+      ...(problem ? { problem } : {}),
     };
   }
 
   function setMode(next: AppMode, fields: { errorName?: string } = {}): void {
     mode = next;
-    log?.info('mode', { mode, schemaVersion: schema, ...fields });
+    log?.info('mode', { mode, schemaVersion: schema, reason: problem?.reason ?? null, ...fields });
+  }
+
+  /** machine-audit.log (R-14). A failure to write it is logged, never fatal. */
+  function recordMachine(
+    event: 'service.restarted' | 'recovery_mode.entered' | 'schema.upgrade_failed',
+    result: 'ok' | 'failed',
+    detail: { [key: string]: JsonValue },
+  ): void {
+    try {
+      machineAudit?.append({ event, result, detail });
+    } catch (e) {
+      log?.error('machine audit write failed', { event, errorName: (e as Error).name });
+    }
+  }
+
+  /** Recovery, refused or upgradeFailed: no store is open; the reason is kept for app.status. */
+  function enterProblem(
+    next: 'recovery' | 'refused' | 'upgradeFailed',
+    version: number | null,
+    found: StartProblem,
+  ): void {
+    closeCurrent();
+    schema = version;
+    problem = found;
+    setMode(next);
+    const detail: { [key: string]: JsonValue } = { mode: next };
+    for (const [k, v] of Object.entries(found)) {
+      if (k !== 'storeFile' && v !== undefined) detail[k] = v as JsonValue;
+    }
+    recordMachine(
+      next === 'upgradeFailed' ? 'schema.upgrade_failed' : 'recovery_mode.entered',
+      'failed',
+      detail,
+    );
   }
 
   function closeCurrent(): void {
@@ -206,43 +252,24 @@ export function startServiceHost(
     current?.db.close();
     current = null;
     schema = null;
+    problem = null;
   }
 
   type Attached =
-    | { ok: true; store: OpenedStore; schema: number }
-    | { ok: false; mode: 'recovery' | 'upgradeFailed'; errorName: string; schema: number | null };
+    { ok: true; store: OpenedStore; schema: number } | { ok: false; errorName: string };
 
-  /**
-   * Opens a store and migrates it, without touching the store that is open now (the full startup
-   * sequence with integrity check and snapshot is T048). On failure the data is left untouched.
-   */
-  function attach(file: string, kind: 'real' | 'training'): Attached {
-    if (!existsSync(file))
-      return { ok: false, mode: 'recovery', errorName: 'StoreMissing', schema: null };
-    let db: Db;
+  /** Builds the runtime over an open, current store. Closes `db` on failure. */
+  function bind(db: Db, file: string, kind: 'real' | 'training'): Attached {
+    let meta: { store_id: string; kind: string } | undefined;
     try {
-      db = openStore(file);
+      meta = db.prepare('SELECT store_id, kind FROM store_meta').get() as typeof meta;
     } catch (e) {
-      return { ok: false, mode: 'recovery', errorName: (e as Error).name, schema: null };
-    }
-    try {
-      migrate(db, { appVersion: config?.appVersion ?? 'unknown' });
-    } catch (e) {
-      const version = safeVersion(db);
       db.close();
-      const failed = e instanceof MigrationError && e.code === 'MIGRATION_FAILED';
-      return {
-        ok: false,
-        mode: failed ? 'upgradeFailed' : 'recovery',
-        errorName: (e as Error).name,
-        schema: version,
-      };
+      return { ok: false, errorName: (e as Error).name };
     }
-    const meta = db.prepare('SELECT store_id, kind FROM store_meta').get() as
-      { store_id: string; kind: string } | undefined;
     if (!meta || meta.kind !== kind) {
       db.close();
-      return { ok: false, mode: 'recovery', errorName: 'StoreMetaMismatch', schema: null };
+      return { ok: false, errorName: 'StoreMetaMismatch' };
     }
     let runtime: StoreRuntime;
     try {
@@ -267,7 +294,7 @@ export function startServiceHost(
       });
     } catch (e) {
       db.close();
-      return { ok: false, mode: 'recovery', errorName: (e as Error).name, schema: null };
+      return { ok: false, errorName: (e as Error).name };
     }
     if (runtime.sessionsEndedAtStart > 0) {
       log?.warn('sessions ended by a restart', { count: runtime.sessionsEndedAtStart });
@@ -279,42 +306,92 @@ export function startServiceHost(
     };
   }
 
+  /** Training stores are disposable: migrated in place, without a snapshot. */
+  function attachTraining(file: string): Attached {
+    if (!existsSync(file)) return { ok: false, errorName: 'StoreMissing' };
+    let db: Db;
+    try {
+      db = openStore(file);
+    } catch (e) {
+      return { ok: false, errorName: (e as Error).name };
+    }
+    try {
+      migrate(db, { appVersion: config?.appVersion ?? 'unknown' });
+    } catch (e) {
+      db.close();
+      return { ok: false, errorName: (e as Error).name };
+    }
+    return bind(db, file, 'training');
+  }
+
   function activate(attached: Extract<Attached, { ok: true }>): void {
     closeCurrent();
     current = attached.store;
     schema = attached.schema;
-    if (config) disk = fileSystemDiskMonitor(config.dataDir, attached.store.file, nowMs);
+    if (config) disk = monitor(config.dataDir, attached.store.file);
     setMode(attached.store.kind === 'real' ? 'ready' : 'training');
   }
 
-  function openReal(file: string): void {
-    const attached = attach(file, 'real');
+  /** The startup sequence (T048). Without a pending upgrade it finishes without waiting. */
+  async function openReal(file: string): Promise<void> {
+    const outcome = await startStore(file, {
+      kind: 'real',
+      appVersion: config?.appVersion ?? 'unknown',
+      clock,
+      freeBytes: () => disk?.freeBytes() ?? 0,
+    });
+    if (outcome.kind !== 'ready') {
+      return enterProblem(outcome.kind, outcome.schemaVersion, outcome.problem);
+    }
+    if (outcome.upgraded) {
+      log?.info('schema upgraded', {
+        fromVersion: outcome.upgraded.fromVersion,
+        toVersion: outcome.upgraded.toVersion,
+      });
+    }
+    if (outcome.chain && !outcome.chain.ok) {
+      // AC-403 (owner warning and audit event) is US4, task T057.
+      log?.warn('audit chain check failed', { firstBadSeq: outcome.chain.firstBadSeq ?? null });
+    }
+    const attached = bind(outcome.db, file, 'real');
     if (attached.ok) return activate(attached);
-    closeCurrent();
-    schema = attached.schema;
-    setMode(attached.mode, { errorName: attached.errorName });
+    enterProblem('recovery', outcome.schemaVersion, { reason: 'storeMismatch', storeFile: file });
   }
 
-  function loadActiveStore(): void {
-    if (!config) return;
-    let active: { activeStoreId: string } | null;
-    try {
-      active = readMachineConfig(config.dataDir);
-    } catch (e) {
-      closeCurrent();
-      return setMode('recovery', { errorName: (e as Error).name });
-    }
-    if (!active) {
-      closeCurrent();
-      return setMode('noStore');
-    }
-    openReal(realStoreFile(config.dataDir, active.activeStoreId));
+  function loadActiveStore(): Promise<void> {
+    const run = async () => {
+      if (!config) return;
+      let active: { activeStoreId: string } | null;
+      try {
+        active = readMachineConfig(config.dataDir);
+      } catch {
+        return enterProblem('recovery', null, { reason: 'configUnreadable' });
+      }
+      if (!active) {
+        closeCurrent();
+        return setMode('noStore');
+      }
+      await openReal(realStoreFile(config.dataDir, active.activeStoreId));
+    };
+    const done = run()
+      .catch((e: unknown) => {
+        log?.error('store open failed', {
+          errorName: (e as Error).name,
+          stack: (e as Error).stack ?? null,
+        });
+        enterProblem('recovery', null, { reason: 'unreadable' });
+      })
+      .finally(() => {
+        if (opening === done) opening = null;
+      });
+    opening = done;
+    return done;
   }
 
   /** Switches to the training store. A failure keeps the current mode (training is disposable). */
   function openTraining(storeId: string): boolean {
     if (!config) return false;
-    const attached = attach(trainingStoreFile(config.dataDir, storeId), 'training');
+    const attached = attachTraining(trainingStoreFile(config.dataDir, storeId));
     if (!attached.ok) {
       log?.warn('training store could not be opened', { errorName: attached.errorName });
       return false;
@@ -340,7 +417,8 @@ export function startServiceHost(
           disk?.assertWritable();
           if (request.type === 'setup.createStore') {
             const created = createStore(storeDeps(), opId, request.payload);
-            loadActiveStore();
+            // A new store is current: it opens without a snapshot, before the next request.
+            void loadActiveStore();
             return { opId, status: 'ok', result: created };
           }
           // Opening training again returns the same store, so a retry never makes a second one.
@@ -387,6 +465,11 @@ export function startServiceHost(
   }
 
   function onPortMessage(port: HostPort, ctx: CallContext, data: unknown): void {
+    if (opening) {
+      // In order: every message queued on the same promise runs after it, first come first served.
+      void opening.then(() => onPortMessage(port, ctx, data));
+      return;
+    }
     const id = typeof data === 'object' && data !== null && 'id' in data ? data.id : undefined;
     if (typeof id !== 'number' || !Number.isSafeInteger(id)) return; // cannot answer without an id
     const started = performance.now();
@@ -485,14 +568,6 @@ export function startServiceHost(
   }
 
   return { stop, logFatal };
-}
-
-function safeVersion(db: Db): number | null {
-  try {
-    return schemaVersion(db);
-  } catch {
-    return null;
-  }
 }
 
 function safeUser(): string {

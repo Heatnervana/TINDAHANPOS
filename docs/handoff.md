@@ -1,11 +1,23 @@
 # Handoff: current state
 
-**Updated**: 2026-12-10 · **Phase**: S1 in progress. Phases 1–2 done; **Phases 3–4 (US1 setup, US2 accounts) done in the dev build**; Phase 4 code review next, then Phase 5 (US6 data safety).
+**Updated**: 2026-12-10 · **Phase**: S1 in progress. Phases 1–2 done; **Phases 3–5 (US1 setup, US2 accounts, US6 data safety) done in the dev build**; Phase 5 code review next, then Phase 6 (US3 manager override).
 
 ## Current task
-Phase 4 (US2) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)): permission matrix in the domain and enforced in the service, PIN/password sign-in with in-memory session tokens bound to the window, lock (Ctrl+L and idle, service-side) and switch user, the progressive delay kept across restarts, user lifecycle with the last-owner guard, settings, and the restart notice. The owner is signed in straight after setup. Code-reviewed (8 findings, all fixed; migration 0002 adds `operation_result.actor_user_id`): 228 unit tests (+25 todo matrix cells for later stories), 13 e2e and `npm run fault` (setup + user.create, 15 tests) pass.
+Phase 5 (US6) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us6-data-safety.md)): the startup sequence (writability probe, read-only `quick_check`, ledger and audit-chain checks, then for an upgrade the 2.2× space check, full integrity check, verified `db.backup()` snapshot and one-transaction migration that also records the snapshot, `backup_record` and `schema.upgraded`), modes `recovery` / `refused` / `upgradeFailed` with `app.status.problem`, `machine-audit.log`, keep-3 snapshot retention, the three problem screens and a disk banner. The migration crash test (120 kills) passes.
 
-**Next:** Phase 5 / US6 (data safety) from tasks.md. The store schema is now version 2, so US6's upgrade tests have a real migration to exercise.
+**Next:** review Phase 5 (`/code-review`), then Phase 6 / US3 (manager override).
+
+**Open items from Phase 5:**
+1. **Contract change for the owner to confirm:** `app.status` gained mode `refused` (a store from a newer app; reported as `recovery` before) and the `problem` field (contracts/commands.md).
+2. **New task T050a** (disk banner) was added: AC-606 asks for a persistent warning and no task covered the window side.
+3. **Finding, needs a task:** quitting the app kills the service without closing the database (`ServiceSupervisor.stop()` posts `shutdown` and kills at once). No data is lost, but every start does crash recovery of a leftover WAL. Fix: wait for the service to close the store, kill after a timeout.
+4. ENV-A: T046 with a real second Windows user, T047's nearly-full VHD, T052 (uninstall/reinstall, installer upgrade).
+5. An audit-chain failure at start is only logged; the owner warning and audit event are AC-403 (T057, US4). Diagnostics in recovery mode arrive with US8.
+6. The problem screens and banner were checked from tests and one screenshot only; no Impeccable review yet.
+
+Previously, Phase 4 (US2) was done in the dev build ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)): permission matrix in the domain and enforced in the service, PIN/password sign-in with in-memory session tokens bound to the window, lock (Ctrl+L and idle, service-side) and switch user, the progressive delay kept across restarts, user lifecycle with the last-owner guard, settings, and the restart notice. The owner is signed in straight after setup. Code-reviewed (8 findings, all fixed; migration 0002 adds `operation_result.actor_user_id`): 228 unit tests (+25 todo matrix cells for later stories), 13 e2e and `npm run fault` (setup + user.create, 15 tests) pass.
+
+(Phase 5 has since been built; see above.)
 
 **Open items from Phase 4:**
 1. Two read commands were added to the contract by the coordinator: `settings.get` and `user.list` (contracts/commands.md). The owner should confirm them.
@@ -75,6 +87,7 @@ Product name **TindahanPOS**. English UI first. Payments: cash plus cashier-reco
 | Phase 1 setup (T005–T010) | **Done 2026-12-10** except the T009 install-time ACL check ([evidence](../specs/001-store-foundation/evidence/setup.md)) | Elevated install of `apps/desktop/release/TindahanPOS-Setup-0.1.0.exe` (needs the owner's UAC OK), then check the `%PROGRAMDATA%\TindahanPOS` ACL and keep-on-uninstall |
 | Phase 2 foundation (T011–T025) | **Done 2026-12-10**: 97 unit/integration tests and 5 e2e pass (after the review fixes); `npm run verify` exit 0 ([evidence](../specs/001-store-foundation/evidence/phase2.md)) | – |
 | Phase 3 US1 (T026–T033) | **Done in the dev build 2026-12-10**, reviewed and fixed: 158 tests, 8 e2e, `npm run fault` 9 passed ([evidence](../specs/001-store-foundation/evidence/us1-setup.md)) | T034/T027b on ENV-A |
+| Phase 5 US6 (T043–T051, T050a) | **Done in the dev build 2026-12-10** ([evidence](../specs/001-store-foundation/evidence/us6-data-safety.md)); T046, T047 partly and T052 wait for ENV-A | Code review; owner confirms the `refused` mode and `problem` field |
 | Phase 4 US2 (T035–T042c, T027a) | **Done in the dev build 2026-12-10**, reviewed and fixed: 228 tests + 25 todo, 13 e2e, `npm run fault` 15 passed ([evidence](../specs/001-store-foundation/evidence/us2-accounts.md)) | Owner confirms `settings.get` / `user.list` |
 | Other spikes | Planned, not run | SPK-03 (T076) next; printing spikes before S2 |
 | Spec Kit analyze | **Ran 2026-12-10** (independent, read-only): 48 findings (1 critical, 12 high). The critical one (in-app store deletion vs constitution II) and all high findings were fixed in the artifacts. Most medium/low ones were fixed too | The 26 requirement-quality items in `specs/001-store-foundation/checklists/reliability.md` await reviewer marking. Re-run `/speckit-analyze` after the owner's answers |

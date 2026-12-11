@@ -3,6 +3,8 @@
 // - Verifies the checksum of every migration already applied.
 // - Applies all pending migrations in ONE transaction: a failure leaves the previous version intact.
 // - Calls `beforeApply` first, so a verified snapshot can be taken (T049).
+// - Records the snapshot path and runs the caller's writes (backup_record, audit) in the same
+//   transaction, so a failed upgrade leaves the file exactly as it was (AC-602).
 import type { Db } from './connection.ts';
 import { MIGRATIONS, type Migration } from './migrations.ts';
 
@@ -27,6 +29,10 @@ export interface MigrateOptions {
   migrations?: readonly Migration[];
   /** Called once, before any pending migration runs. Throwing aborts with nothing applied. */
   beforeApply?: (fromVersion: number, toVersion: number) => void;
+  /** The verified pre-migration snapshot, stored with each migration applied now. */
+  snapshotPath?: string;
+  /** Runs inside the upgrade transaction after the migrations. Throwing rolls everything back. */
+  inTransaction?: (db: Db, range: { fromVersion: number; toVersion: number }) => void;
   nowUtc?: () => string;
 }
 
@@ -40,9 +46,14 @@ export function schemaVersion(db: Db): number {
   return db.pragma('user_version', { simple: true }) as number;
 }
 
-export function migrate(db: Db, options: MigrateOptions): MigrateResult {
-  const migrations = options.migrations ?? MIGRATIONS;
-  const nowUtc = options.nowUtc ?? (() => new Date().toISOString());
+/**
+ * Checks, without writing, that this app may open the store: not newer than the app, and every
+ * applied migration unchanged. Works on a read-only connection. Returns the pending range.
+ */
+export function checkLedger(
+  db: Db,
+  migrations: readonly Migration[] = MIGRATIONS,
+): { current: number; latest: number } {
   migrations.forEach((m, i) => {
     if (m.version !== i + 1)
       throw new MigrationError(
@@ -82,6 +93,13 @@ export function migrate(db: Db, options: MigrateOptions): MigrateResult {
       }
     }
   }
+  return { current, latest };
+}
+
+export function migrate(db: Db, options: MigrateOptions): MigrateResult {
+  const migrations = options.migrations ?? MIGRATIONS;
+  const nowUtc = options.nowUtc ?? (() => new Date().toISOString());
+  const { current, latest } = checkLedger(db, migrations);
 
   const pending = migrations.slice(current);
   if (pending.length === 0) return { fromVersion: current, toVersion: current, applied: [] };
@@ -94,10 +112,18 @@ export function migrate(db: Db, options: MigrateOptions): MigrateResult {
       for (const m of pending) {
         db.exec(m.sql);
         db.prepare(
-          'INSERT INTO schema_migration (version, name, checksum, applied_utc, app_version, snapshot_path) VALUES (?, ?, ?, ?, ?, NULL)',
-        ).run(m.version, m.name, m.checksum, applied, options.appVersion);
+          'INSERT INTO schema_migration (version, name, checksum, applied_utc, app_version, snapshot_path) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(
+          m.version,
+          m.name,
+          m.checksum,
+          applied,
+          options.appVersion,
+          options.snapshotPath ?? null,
+        );
       }
       db.pragma(`user_version = ${latest}`);
+      options.inTransaction?.(db, { fromVersion: current, toVersion: latest });
     }).immediate();
   } catch (e) {
     throw new MigrationError(

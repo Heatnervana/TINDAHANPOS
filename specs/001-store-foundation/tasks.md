@@ -132,17 +132,18 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 **Independent Test**: spec US6 with synthetic data from T010.
 
 ### Tests first
-- [ ] T043 [P] [US6] Upgrade tests in `packages/store-sqlite/test/upgrade.test.ts`: N→N+1 on the fixture preserves counts and checksums (SC-005); an injected failure leaves the file byte-identical (AC-602); downgrade refusal (AC-603); checksum mismatch → recovery (data-model.md `schema_migration.checksum`)
-- [ ] T044 [P] [US6] Fault test in `tools/fault/migrate.fault.ts`: kill during migration ×20 (SC-003)
-- [ ] T045 [P] [US6] Startup tests in `packages/service/test/startup.test.ts`: unreadable file, integrity fail, unwritable folder → recovery mode; damaged file never overwritten (AC-604)
-- [ ] T046 [P] [US6] Single-instance test in `tests/e2e/us6-instance.spec.ts`: second launch same user; second Windows user (manual on ENV-A; evidence) (AC-605)
-- [ ] T047 [P] [US6] Disk-margin tests with a stubbed free-space provider (AC-606, research R-9 snapshot margin), plus one real nearly-full VHD run on ENV-A (RI-09)
+- [x] T043 [P] [US6] Upgrade tests in `packages/store-sqlite/test/upgrade.test.ts`: N→N+1 on the fixture preserves counts and checksums (SC-005); an injected failure leaves the file byte-identical (AC-602); downgrade refusal (AC-603); checksum mismatch → recovery (data-model.md `schema_migration.checksum`) — ✅ [evidence](evidence/us6-data-safety.md)
+- [x] T044 [P] [US6] Fault test in `tools/fault/migrate.fault.ts`: kill during migration ×20 (SC-003) — ✅ [evidence](evidence/us6-data-safety.md)
+- [x] T045 [P] [US6] Startup tests in `packages/service/test/startup.test.ts`: unreadable file, integrity fail, unwritable folder → recovery mode; damaged file never overwritten (AC-604) — ✅ [evidence](evidence/us6-data-safety.md)
+- [ ] T046 [P] [US6] Single-instance test in `tests/e2e/us6-instance.spec.ts`: second launch same user; second Windows user (manual on ENV-A; evidence) (AC-605) *Automated part PASSED on the dev PC 2026-12-10: same-user relaunch, and a second profile stopped by the machine-wide lock ([evidence](evidence/us6-data-safety.md)). The real second Windows user waits for ENV-A.*
+- [ ] T047 [P] [US6] Disk-margin tests with a stubbed free-space provider (AC-606, research R-9 snapshot margin), plus one real nearly-full VHD run on ENV-A (RI-09) *Stubbed tests PASSED on the dev PC 2026-12-10 ([evidence](evidence/us6-data-safety.md)). The nearly-full VHD run waits for ENV-A.*
 
 ### Implementation
-- [ ] T048 [US6] `packages/service/src/startup.ts`: the sequence in architecture §6.2, recovery-mode gating of commands
-- [ ] T049 [US6] Pre-migration snapshot via `db.backup()` + verify, recorded in `backup_record` (kind `pre_migration`) and `schema_migration.snapshot_path`; keep at least the 3 most recent snapshots, never deleting the latest (FR-045)
-- [ ] T050 [US6] Renderer recovery-mode and "Upgrade could not be completed" screens
-- [ ] T051 [US6] `machine-audit.log` writer (research R-14), used by recovery mode and service restart; test in `packages/service/test/machine-audit.test.ts`. (Store deletion was removed from S1: AC-608 moved to S5, OD-105.)
+- [x] T048 [US6] `packages/service/src/startup.ts`: the sequence in architecture §6.2, recovery-mode gating of commands — ✅ [evidence](evidence/us6-data-safety.md)
+- [x] T049 [US6] Pre-migration snapshot via `db.backup()` + verify, recorded in `backup_record` (kind `pre_migration`) and `schema_migration.snapshot_path`; keep at least the 3 most recent snapshots, never deleting the latest (FR-045) — ✅ [evidence](evidence/us6-data-safety.md)
+- [x] T050 [US6] Renderer recovery-mode and "Upgrade could not be completed" screens — ✅ [evidence](evidence/us6-data-safety.md)
+- [x] T050a [US6] Renderer disk banner on every screen, warning and critical (AC-606 "warns persistently"; no task covered the window side). Added 2026-12-10 during Phase 5 — ✅ [evidence](evidence/us6-data-safety.md)
+- [x] T051 [US6] `machine-audit.log` writer (research R-14), used by recovery mode and service restart; test in `packages/service/test/machine-audit.test.ts`. (Store deletion was removed from S1: AC-608 moved to S5, OD-105.) — ✅ [evidence](evidence/us6-data-safety.md)
 - [ ] T052 [US6] ENV-A runs: uninstall keeps data, reinstall opens sign-in (AC-607); manual installer upgrade (SPK-12, SPK-14). Evidence `evidence/us6-lifecycle.md`
 
 ---

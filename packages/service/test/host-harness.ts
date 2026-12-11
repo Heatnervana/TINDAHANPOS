@@ -20,11 +20,14 @@ export function nodePort(p: MessagePort): HostPort {
   };
 }
 
-export async function boot(dataDir = tempDir()) {
+export async function boot(
+  dataDir = tempDir(),
+  options: { freeBytes?: () => number; nowMs?: () => number } = {},
+) {
   let deliver: ((message: unknown, ports: HostPort[]) => void) | null = null;
   const fromHost: FromHost[] = [];
   const parent: HostParent = { post: (m) => fromHost.push(m), onMessage: (fn) => (deliver = fn) };
-  const host = startServiceHost(parent);
+  const host = startServiceHost(parent, options);
   onCleanup(() => void host.stop());
   deliver!(
     { kind: 'init', config: { dataDir, appVersion: '0.1.0', buildId: '0.1.0+dev.abc1234' } },

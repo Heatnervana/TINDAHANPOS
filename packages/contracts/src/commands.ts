@@ -143,7 +143,36 @@ const payloads = {
 } satisfies Record<CommandType, z.ZodType>;
 
 // ---------- results ----------
-export const appMode = z.enum(['noStore', 'ready', 'training', 'recovery', 'upgradeFailed']);
+export const appMode = z.enum([
+  'noStore',
+  'ready',
+  'training',
+  'recovery',
+  'refused',
+  'upgradeFailed',
+]);
+
+/** Why no store is open (recovery, refused, upgradeFailed; spec US6). */
+export const startProblem = z.strictObject({
+  reason: z.enum([
+    'storeMissing',
+    'configUnreadable',
+    'unwritable',
+    'unreadable',
+    'integrity',
+    'checksum',
+    'newerSchema',
+    'storeMismatch',
+    'diskSpace',
+    'snapshot',
+    'migration',
+  ]),
+  storeFile: z.string().optional(),
+  snapshotPath: z.string().optional(),
+  freeBytesNeeded: z.number().int().nonnegative().optional(),
+  fromVersion: z.number().int().optional(),
+  toVersion: z.number().int().optional(),
+});
 export const diskState = z.enum(['ok', 'warning', 'critical']);
 const permissions = z.array(z.string());
 const sessionInfo = z.strictObject({
@@ -191,6 +220,7 @@ const results = {
     appVersion: z.string(),
     schemaVersion: z.number().int().nullable(),
     diskState,
+    problem: startProblem.optional(),
   }),
   'setup.createStore': z.union([
     z.strictObject({ storeId: uuidV7, recoveryCode: z.string() }),

@@ -59,12 +59,34 @@ export class Intent {
 export const sendOnce = <T>(type: string, payload: unknown = {}) =>
   new Intent().send<T>(type, payload);
 
+/** Why no store is open (contracts/commands.md, app.status). */
+export interface StartProblem {
+  reason:
+    | 'storeMissing'
+    | 'configUnreadable'
+    | 'unwritable'
+    | 'unreadable'
+    | 'integrity'
+    | 'checksum'
+    | 'newerSchema'
+    | 'storeMismatch'
+    | 'diskSpace'
+    | 'snapshot'
+    | 'migration';
+  storeFile?: string;
+  snapshotPath?: string;
+  freeBytesNeeded?: number;
+  fromVersion?: number;
+  toVersion?: number;
+}
+
 export interface AppStatus {
-  mode: 'noStore' | 'ready' | 'training' | 'recovery' | 'upgradeFailed';
+  mode: 'noStore' | 'ready' | 'training' | 'recovery' | 'refused' | 'upgradeFailed';
   store?: { storeId: string; kind: 'real' | 'training'; businessName: string };
   appVersion: string;
   schemaVersion: number | null;
   diskState: 'ok' | 'warning' | 'critical';
+  problem?: StartProblem;
 }
 
 export type Role = 'owner' | 'manager' | 'cashier';
