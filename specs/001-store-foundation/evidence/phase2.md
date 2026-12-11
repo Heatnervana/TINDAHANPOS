@@ -15,7 +15,7 @@ service returned over its MessagePort.
 
 | Check | Command | Result |
 |---|---|---|
-| Type check (TS 7), lint, format, unit and integration tests | `npm run verify` | exit 0. 14 test files, **97 tests passed** (87 at b173f4e + 10 review-fix tests) |
+| Type check (TS 7), lint, format, unit and integration tests | `npm run verify` | exit 0. 14 test files, **97 tests passed** (87 at b173f4e, now 6b1ab73†, + 10 review-fix tests) |
 | Build | `npm run build` | OK: `out/main/index.js`, `out/main/service.js`, `out/preload/index.cjs` (4.5 kB, no zod), renderer |
 | E2E (unpackaged build, temporary data folder) | `npm run e2e` | **5 passed** |
 | Installer | `npm run dist` | OK: `TindahanPOS-Setup-0.1.0.exe` is 122,402,328 bytes. Only `better-sqlite3/prebuilds/win32-x64.node` is unpacked from the asar |
@@ -56,7 +56,7 @@ All 32 service tests pass again after restoring the code.
 | T025 | `packages/service/test/log.test.ts` | One JSON object per line, file per Manila day; only allow-listed primitive fields; others listed under `redacted`; files 14+ days old deleted, other files kept |
 | T022/T023 | `tests/e2e/specs/shell.spec.ts` | app:// scheme, no Node in the renderer, frozen bridge with exactly `build`, `invoke`, `on`; checkpoint; the bridge refuses unknown commands, writes without opId, oversize requests and unknown events; a second launch exits 0 and the first keeps working; **the service is restarted after it is killed and the window reconnects** |
 
-## Review fixes (code review of b173f4e, 2026-12-10)
+## Review fixes (code review of b173f4e, now 6b1ab73†, 2026-12-10)
 
 | # | Finding | Fix | Test (failed first, then passed) |
 |---|---|---|---|
@@ -133,3 +133,5 @@ processes, and the clean-VM runs (T001–T003) should repeat this probe.
   elevated install.
 - **Open:** ADR-0001 amendment 4 (a sha256 manifest of unpacked `.node` files, checked before
   `require`) has no task in tasks.md yet (see docs/handoff.md).
+
+† 2026-12-11: the commit author email was rewritten to the GitHub noreply address before the first push. The code is unchanged, but the commit IDs changed; the new ID follows each old one.

@@ -48,7 +48,7 @@ Found by the e2e and fixed:
 - **Focus bug**: after a failed step check the wizard tried to focus the first invalid field before React had rendered it as invalid. Focus now moves in an effect after render.
 - **No design tokens applied** (seen in screenshots, not by any test): a comment in `tokens.css` contained `bg-*/`, which closed the comment early, so the whole `@theme` block was dropped. The build only printed a CSS warning. Fixed; the built CSS now has the token utilities. *Follow-up worth considering: fail the build on CSS warnings.*
 
-## Review fixes (code review of 7124149, 9 findings, all fixed)
+## Review fixes (code review of 7124149, now 9165567†, 9 findings, all fixed)
 
 | # | Finding | Fix | Test |
 |---|---|---|---|
@@ -77,3 +77,5 @@ Test-first for the fixes: the new tests ran before the code changes. **7 failed*
 
 ## Packaging
 `npm run dist` exit 0. The installer is 122,415,772 bytes (Phase 2: 122,402,328). Only `better-sqlite3/prebuilds/win32-x64.node` is unpacked. The packaged app was **not launched**: its data folder would be the real `%PROGRAMDATA%\TindahanPOS`. First launch from the installer is T034 on ENV-A.
+
+† 2026-12-11: the commit author email was rewritten to the GitHub noreply address before the first push. The code is unchanged, but the commit IDs changed; the new ID follows each old one.

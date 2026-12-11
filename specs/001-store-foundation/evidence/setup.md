@@ -14,7 +14,7 @@ Dev PC, Windows 10 22H2, Node 24.18.0, npm 11.16.0. 2026-12-10. Commands run fro
 | Installer (electron-builder 26.18) | `npx electron-builder --config electron-builder.yml --win --x64` in `apps/desktop` | ✅ `TindahanPOS-Setup-0.1.0.exe`, 121,473,968 bytes, per-machine NSIS with `build/installer.nsh` compiled |
 | Fuses in the packaged exe | `npx @electron/fuses read --app release/win-unpacked/TindahanPOS.exe` | ✅ RunAsNode, NODE_OPTIONS, inspect args, file-protocol privileges disabled; ASAR integrity and only-load-from-asar enabled |
 | Packaged app starts with fuses | launch `win-unpacked/TindahanPOS.exe` | ✅ window "TindahanPOS" shown after 8 s; with `--remote-debugging-port` it exits with code 3 |
-| Build id (FR-052) | `node tools/build-info.ts` | ✅ `0.1.0+dev.b11ddb6.dirty` |
+| Build id (FR-052) | `node tools/build-info.ts` | ✅ `0.1.0+dev.b11ddb6.dirty` (commit now f7e6d0b†) |
 | Fixtures (T010) | `node tools/fixtures/generate.ts` twice | ✅ 15 users + 250,000 audit rows (90.8 MB NDJSON) in ~4 s; identical sha256 across runs |
 | Installer creates `%PROGRAMDATA%\TindahanPOS` with Users-Modify and keeps it on uninstall | needs an elevated install | ⏳ not run (T009 stays open) |
 
@@ -24,3 +24,5 @@ Findings recorded during setup:
 3. **E2E runs against the unpackaged build** (`apps/desktop/out`). Playwright needs the inspect and remote-debugging switches, which the fused, packaged build refuses by design. Packaged security stays covered by the SPK-15 attack script.
 4. npm 11 `allow-scripts` left `better-sqlite3` and `electron-winstaller` scripts unrun, as intended (no native compile; electron-winstaller is unused because the NSIS target does not need it).
 5. Minor: electron-vite leaves the renderer bundle unminified (565 kB). Revisit when bundle size matters.
+
+† 2026-12-11: the commit author email was rewritten to the GitHub noreply address before the first push. The code is unchanged, but the commit IDs changed; the new ID follows each old one.

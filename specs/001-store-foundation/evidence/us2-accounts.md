@@ -66,7 +66,7 @@ Every step reaches its control with Tab (the test presses Tab until the control 
 - `user.update` refuses a cashier ↔ manager/owner role change with `VALIDATION` (the secret kind would not match); the person gets a new account.
 
 ## Code review (2026-12-10) and fixes
-`/code-review high` of 4fe0601 found 8 issues; all are fixed. The new tests were written first and failed for the stated reason: the red run had 8 failures. They are in `packages/service/test/sessions.review.test.ts`, `idle.test.ts` and `tests/e2e/specs/us2-accounts.spec.ts`.
+`/code-review high` of 4fe0601 (now aacc38d†) found 8 issues; all are fixed. The new tests were written first and failed for the stated reason: the red run had 8 failures. They are in `packages/service/test/sessions.review.test.ts`, `idle.test.ts` and `tests/e2e/specs/us2-accounts.spec.ts`.
 
 | # | Finding | Fix |
 |---|---|---|
@@ -82,3 +82,5 @@ Every step reaches its control with Tab (the test presses Tab until the control 
 Also fixed while verifying: `auth.test.ts` checked that a new PIN never appears in the store with a plain substring test, and '2468' matched by chance inside a random hash. Those checks now match whole values only.
 
 The screens were checked from screenshots (Home, Add person, People, Settings, lock, PIN error, sign-in at 1350×730). They have not had an Impeccable review.
+
+† 2026-12-11: the commit author email was rewritten to the GitHub noreply address before the first push. The code is unchanged, but the commit IDs changed; the new ID follows each old one.
