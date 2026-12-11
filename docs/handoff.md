@@ -1,22 +1,25 @@
 # Handoff: current state
 
-**Updated**: 2026-12-11 · **Phase**: S1 in progress. Phases 1–9 done in the dev build (setup, foundation, US1 setup, US2 accounts, US6 data safety, US3 manager override, US4 audit history, US7 back up now, US5 owner recovery). **Next: Phase 10 (US8 diagnostics and support bundle); `packages/service/src/diag.ts` is started but not wired or tested.** The owner asked to keep going until there is a working prototype (S2 "first sale" after S1).
+**Updated**: 2026-12-11 · **Phase**: S1 in progress. Phases 1–10 of S1 done in the dev build (setup, foundation, US1 setup, US2 accounts, US6 data safety, US3 manager override, US4 audit history, US7 back up now, US5 owner recovery, US8 diagnostics). Phase 11 polish and the ENV-A/VM tasks stay open. **Next: S2 "First sale" (spec, plan, tasks with Spec Kit, then build).** The owner asked to keep going until there is a working prototype (S2 "first sale" after S1).
 
 ## Current task
-Phases 6–9 were built on 2026-12-11 without stopping between them, as the owner asked:
+Phases 6–10 were built on 2026-12-11 without stopping between them, as the owner asked:
 - **Phase 6 / US3** manager override ([evidence](../specs/001-store-foundation/evidence/us3-override.md)): `override.request` / `override.cancel`, one-use approvals for one exact payload, 60 s; the "Ask a manager" prompt, used for the idle lock and the audit history.
 - **Phase 7 / US4** audit history ([evidence](../specs/001-store-foundation/evidence/us4-audit.md)): `audit.query`, `audit.people`, `audit.export` (CSV), `audit.verifyChain`, the chain check at start with an owner warning, the Audit history screen.
 - **Phases 6–7 code review**: 15 findings, 12 confirmed and fixed (listed in us4-audit.md). It added **migration 0003 `audit_head`** (detects entries cut from the end of the history) and the read command **`audit.people`**. Both are contract changes for the owner to confirm.
 - **Phase 8 / US7** back up now ([evidence](../specs/001-store-foundation/evidence/us7-backup.md)): `backup.now` (verified `VACUUM INTO` copy, then record and audit), Settings → Backup, the backup crash test (120 kills).
 - **Phase 9 / US5** owner recovery ([evidence](../specs/001-store-foundation/evidence/us5-recovery.md)): `auth.recoverOwner`, `auth.reissueRecoveryCode`, "Forgot owner password?" on the sign-in screen, Settings → Recovery code.
-- Last full run: verify 395 passed / 6 todo, e2e 22 passed, fault 29 passed (697 s).
+- **Phase 10 / US8** diagnostics ([evidence](../specs/001-store-foundation/evidence/us8-diagnostics.md)): `diag.summary`, `diag.exportBundle` (also in recovery mode, without sign-in), `tools/scan-bundle.ts`, Settings → About & diagnostics and the same panel on the store-problem screen.
+- Last full run: verify 414 passed / 3 todo, e2e 23 passed; fault 29 passed (697 s, before Phase 10, which adds no crash path).
 
-**Open items from Phases 6–9:**
+**Open items from Phases 6–10:**
 1. Contract changes to confirm: `audit.people` (new read), migration 0003 `audit_head`, the bus's `prepare` step for writes (used by `backup.now`).
 2. ENV-A: a write-protected USB drive and power-off during a backup.
 3. The Ask a manager prompt, Audit history and Backup screens were checked by e2e tests only; no Impeccable review yet.
 4. An idle lock that ends the session while the Ask a manager prompt is open: the automatic cancel is refused and not recorded.
 5. Owner recovery resets the first owner set up who is still active (the spec does not say which owner). Confirm, or add a `userId` to `auth.recoverOwner`.
+6. Tests that hash passwords can pass the 5 s limit when the PC is busy (one `verify` run had 5 such timeouts; the next passed). Consider a longer timeout for those files.
+7. AC-604 also asks for "a copy of the damaged file for support" in recovery mode; the bundle describes the file (size) but does not copy it. Not in T067–T069; confirm whether it is wanted.
 
 Earlier: Phase 5 (US6) is done in the dev build ([evidence](../specs/001-store-foundation/evidence/us6-data-safety.md)): the startup sequence (writability probe, read-only `quick_check`, ledger and audit-chain checks, then for an upgrade the 2.2× space check, full integrity check, verified `db.backup()` snapshot and one-transaction migration that also records the snapshot, `backup_record` and `schema.upgraded`), modes `recovery` / `refused` / `upgradeFailed` with `app.status.problem`, `machine-audit.log`, keep-3 snapshot retention, the three problem screens and a disk banner. The migration crash test (120 kills) passes.
 

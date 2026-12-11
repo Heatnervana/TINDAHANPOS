@@ -90,9 +90,14 @@ const PROBES: Record<string, Probe | { todo: string }> = {
     fx.w('audit.export', { filter: {}, destinationPath: path.join(tempDir(), 'audit.csv') }, token),
   ],
   'Back up now': (fx, _ids, token) => [fx.w('backup.now', { destinationDir: tempDir() }, token)],
-  'Diagnostics view / support bundle': { todo: 'diag.* arrive with US8' },
+  'Diagnostics view / support bundle': (fx, _ids, token) => [
+    fx.r('diag.summary', {}, token),
+    fx.w('diag.exportBundle', { destinationDir: tempDir() }, token),
+  ],
+  // No sign-in exists in recovery mode, so there is no role to probe: diag.test.ts "recovery mode
+  // (AC-802)" runs it through the service host with no session.
   'Recovery mode (no sign-in possible): diagnostics + support bundle': {
-    todo: 'recovery-mode diagnostics arrive with US8',
+    todo: 'no roles in recovery mode; covered by diag.test.ts (AC-802)',
   },
   'Open / reset / delete training store (`fiscal_status = not_activated` only)': (
     fx,

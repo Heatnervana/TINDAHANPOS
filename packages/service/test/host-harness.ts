@@ -58,8 +58,11 @@ export async function boot(
       port2.postMessage({ id, request });
     });
   if (waitForOpen) {
+    // An upgrade (snapshot, verify, migrate) can take seconds when the whole suite runs at once.
     await expect
-      .poll(async () => (await send({ type: 'app.status', v: 1, payload: {} })).result?.['mode'])
+      .poll(async () => (await send({ type: 'app.status', v: 1, payload: {} })).result?.['mode'], {
+        timeout: 20_000,
+      })
       .not.toBe('starting');
   }
   return { fromHost, send, events, dataDir, host };

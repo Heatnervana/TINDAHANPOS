@@ -22,6 +22,8 @@ import { settingsCommands } from './commands/settings.ts';
 import { setupWhenReady } from './commands/setup.ts';
 import { trainingCommands, type TrainingCommandDeps } from './commands/training.ts';
 import { recoveryCommands } from './commands/recovery.ts';
+import { diagCommands } from './commands/diag.ts';
+import type { DiagEnv } from './diag.ts';
 import { userCommands } from './commands/users.ts';
 
 export interface StoreRuntimeOptions {
@@ -37,6 +39,8 @@ export interface StoreRuntimeOptions {
   training?: Pick<TrainingCommandDeps, 'onTrainingOpened' | 'onTrainingRemoved'>;
   /** The audit chain check from startup (AC-403): a failure is recorded and the owner warned. */
   startupChain?: ChainCheck | null;
+  /** Versions and the data folder for diagnostics (US8); tests get them from `deps`. */
+  diagnostics?: () => Omit<DiagEnv, 'status'>;
 }
 
 export interface StoreMeta {
@@ -107,6 +111,17 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     ...settingsCommands(deps.clock),
     ...overrideCommands(deps.clock),
     ...auditCommands(deps.clock, kind, integrity),
+    ...diagCommands(
+      () => ({
+        appVersion: deps.appVersion,
+        buildId: 'unknown',
+        dataDir: deps.root,
+        ...options.diagnostics?.(),
+        status,
+      }),
+      deps.clock,
+      kind,
+    ),
     ...backupCommands(deps.clock, kind, {
       freeBytesAt: deps.freeBytesAt,
       onStep: deps.onBackupStep,

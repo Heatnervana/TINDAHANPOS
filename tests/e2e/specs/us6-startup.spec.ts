@@ -8,9 +8,18 @@
 // the start under test does.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launchApp } from '../support/app.ts';
 import { setUpStore } from '../support/setup.ts';
 
@@ -57,15 +66,16 @@ function settle(file: string, dataVersion?: number): void {
 async function problemScreen(
   dataDir: string,
   file: string,
-  check: (page: Page) => Promise<void>,
+  check: (page: Page, app: ElectronApplication) => Promise<void>,
 ): Promise<void> {
   const before = state(file);
   const { app, close } = await launchApp(dataDir);
   try {
     const page = await app.firstWindow();
-    await check(page);
-    // No navigation and no sign-in are offered; only the explanation.
-    await expect(page.getByRole('button')).toHaveCount(0);
+    await check(page, app);
+    // No navigation and no sign-in are offered: only the explanation and the support file (US8).
+    await expect(page.getByRole('button')).toHaveCount(1);
+    await expect(page.getByTestId('diag-export')).toBeVisible();
   } finally {
     await close({ keepData: true });
   }
@@ -110,12 +120,36 @@ test('a failed upgrade says the data is unchanged and where the safety copy is (
 test('a damaged store opens recovery mode and is never overwritten (AC-604)', async () => {
   const { dataDir, file } = await storeOnDisk();
   writeFileSync(file, 'not a database '.repeat(500));
-  await problemScreen(dataDir, file, async (page) => {
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      'TindahanPOS cannot open the store',
-    );
-    await expect(page.getByTestId('store-problem')).toHaveAttribute('data-reason', 'unreadable');
-    await expect(page.getByTestId('app-mode')).toHaveAttribute('data-mode', 'recovery');
-    await expect(page.getByTestId('store-file')).toHaveText(file);
-  });
+  const usb = mkdtempSync(path.join(tmpdir(), 'tindahanpos usb '));
+  try {
+    await problemScreen(dataDir, file, async (page, app) => {
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'TindahanPOS cannot open the store',
+      );
+      await expect(page.getByTestId('store-problem')).toHaveAttribute('data-reason', 'unreadable');
+      await expect(page.getByTestId('app-mode')).toHaveAttribute('data-mode', 'recovery');
+      await expect(page.getByTestId('store-file')).toHaveText(file);
+      // AC-802: anyone at the PC sees the diagnostics and saves a support file, with no sign-in.
+      await expect(page.getByTestId('diag-data-location')).toHaveText(dataDir);
+      await expect(page.getByTestId('diag-store-id')).toHaveText(path.basename(path.dirname(file)));
+      await expect(page.getByTestId('diag-last-backup')).toHaveText('Not known: the store is not open');
+      await app.evaluate(({ dialog }, folder) => {
+        dialog.showOpenDialog = (() =>
+          Promise.resolve({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+      }, usb);
+      await page.getByTestId('diag-export').click();
+      await expect(page.getByTestId('diag-result')).toContainText('Support file saved');
+      const [bundle] = readdirSync(usb);
+      expect(bundle).toMatch(/^tindahanpos-support-\d{8}-\d{6}\.json$/);
+      expect(JSON.parse(readFileSync(path.join(usb, bundle!), 'utf8'))).toMatchObject({
+        status: { mode: 'recovery' },
+        checks: { opened: false },
+      });
+      expect(readFileSync(path.join(dataDir, 'machine-audit.log'), 'utf8')).toContain(
+        'diag.bundle_exported',
+      );
+    });
+  } finally {
+    rmSync(usb, { recursive: true, force: true });
+  }
 });

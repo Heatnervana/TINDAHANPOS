@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 import type { AppStatus, StartProblem } from '../../lib/pos.ts';
 import { Screen } from '../../ui/controls.tsx';
+import { Diagnostics } from '../diag/Diagnostics.tsx';
 
 const MB = 1024 * 1024;
 
@@ -217,6 +218,12 @@ export function StoreProblem({ status, mode }: { status: AppStatus; mode: Proble
           App version {status.appVersion}
           {status.schemaVersion !== null ? ` · data version ${status.schemaVersion}` : ''}
         </p>
+        <section aria-labelledby="support-file" className="flex flex-col gap-2">
+          <h2 id="support-file" className="font-semibold">
+            About &amp; diagnostics
+          </h2>
+          <Diagnostics storeOpen={false} />
+        </section>
       </div>
     </Screen>
   );

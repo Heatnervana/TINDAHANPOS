@@ -188,9 +188,9 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 
 ## Phase 10: User Story 8 - Diagnostics and support bundle (P3)
 
-- [ ] T067 [P] [US8] Tests in `packages/service/test/diag.test.ts`, plus `tools/scan-bundle.ts`, an automated secret scanner (AC-801, AC-802)
-- [ ] T068 [US8] `diag.summary` (including the build identifier, FR-052), `diag.exportBundle` (works in recovery mode)
-- [ ] T069 [US8] Renderer "About & diagnostics" screen
+- [x] T067 [P] [US8] Tests in `packages/service/test/diag.test.ts`, plus `tools/scan-bundle.ts`, an automated secret scanner (AC-801, AC-802) — ✅ [evidence](evidence/us8-diagnostics.md)
+- [x] T068 [US8] `diag.summary` (including the build identifier, FR-052), `diag.exportBundle` (works in recovery mode) — ✅ [evidence](evidence/us8-diagnostics.md)
+- [x] T069 [US8] Renderer "About & diagnostics" screen — ✅ [evidence](evidence/us8-diagnostics.md)
 
 ---
 

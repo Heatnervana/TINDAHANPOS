@@ -10,6 +10,8 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import path from 'node:path';
 import {
+  COMMANDS,
+  describeIssues,
   isUuidV7,
   MAX_REQUEST_BYTES,
   parseRequest,
@@ -26,10 +28,19 @@ import {
   type ChainCheck,
   type Db,
 } from '@tindahanpos/store-sqlite';
-import type { CallContext } from './bus.ts';
+import { requestHash, type CallContext } from './bus.ts';
 import type { AppMode, AppStatus } from './commands/app-status.ts';
 import type { StoreDeps } from './commands/build-store.ts';
+import { bundleRejection } from './commands/diag.ts';
 import { createStore } from './commands/setup.ts';
+import {
+  buildBundle,
+  bundleFileName,
+  BundleWriteError,
+  diagSummary,
+  writeBundle,
+  type DiagEnv,
+} from './diag.ts';
 import { openTrainingStore, trainingView } from './commands/training.ts';
 import { acquireInstanceLock } from './instance-lock.ts';
 import { Rejection } from './rejection.ts';
@@ -118,6 +129,8 @@ export function startServiceHost(
   let current: OpenedStore | null = null;
   /** The real store's audit chain state, kept while the training store is open (review 6/7). */
   let realIntegrity: { firstBadSeq: number } | null = null;
+  /** When the start checks last passed on the real store (diagnostics, FR-050). */
+  let startupCheckedUtc: string | null = null;
   let schema: number | null = null;
   let problem: StartProblem | null = null;
   let machineAudit: MachineAuditLog | null = null;
@@ -255,7 +268,11 @@ export function startServiceHost(
   /** machine-audit.log (R-14). A failure to write it is logged, never fatal. */
   function recordMachine(
     event:
-      'service.restarted' | 'recovery_mode.entered' | 'schema.upgrade_failed' | 'integrity.failed',
+      | 'service.restarted'
+      | 'recovery_mode.entered'
+      | 'schema.upgrade_failed'
+      | 'integrity.failed'
+      | 'diag.bundle_exported',
     result: 'ok' | 'failed',
     detail: { [key: string]: JsonValue },
   ): void {
@@ -351,6 +368,7 @@ export function startServiceHost(
             errorName: (error as Error).name,
             stack: (error as Error).stack ?? null,
           }),
+        diagnostics: () => diagEnvBase(),
         training: {
           // From Settings: switch once the command's transaction has finished.
           onTrainingOpened: (opened) => setImmediate(() => openTraining(opened.storeId)),
@@ -426,6 +444,9 @@ export function startServiceHost(
         toVersion: outcome.upgraded.toVersion,
       });
     }
+    // quick_check passed to get here; with the audit chain too, it is the last data check (FR-050).
+    if (!outcome.chain || outcome.chain.ok)
+      startupCheckedUtc = new Date(clock.nowMs()).toISOString();
     if (outcome.chain && !outcome.chain.ok) {
       // AC-403: the runtime records audit.chain_failed and app.status warns the owner.
       log?.warn('audit chain check failed', { firstBadSeq: outcome.chain.firstBadSeq ?? null });
@@ -500,6 +521,23 @@ export function startServiceHost(
     return true;
   }
 
+  /** Versions and the data folder for diagnostics (FR-050, FR-052). */
+  function diagEnvBase(): Omit<DiagEnv, 'status'> {
+    return {
+      appVersion: config?.appVersion ?? 'unknown',
+      buildId: config?.buildId ?? 'unknown',
+      dataDir: config?.dataDir ?? '',
+      lastStartupCheckUtc: () => startupCheckedUtc,
+      ...(disk ? { freeBytes: () => disk?.freeBytes() ?? 0 } : {}),
+    };
+  }
+
+  /**
+   * Support bundles exported with no store open: there is no operation_result table, so a retry
+   * with the same opId gets its first answer from here and writes no second file (review F6).
+   */
+  const bundlesWithoutStore = new Map<string, { hash: string; response: ResponseEnvelope }>();
+
   /** Before a store is open only status queries, setup and training run. */
   function dispatchWithoutStore(request: RequestEnvelope): ResponseEnvelope {
     const opId = request.opId;
@@ -507,6 +545,41 @@ export function startServiceHost(
       switch (request.type) {
         case 'app.status':
           return { status: 'ok', result: status() };
+        // AC-802: diagnostics need no store and no sign-in (anyone at the PC); the store file is
+        // never opened. The export is recorded in machine-audit.log.
+        case 'diag.summary':
+          return { status: 'ok', result: diagSummary({ ...diagEnvBase(), status }, null) };
+        case 'diag.exportBundle': {
+          if (!opId || !config) break;
+          const parsed = COMMANDS['diag.exportBundle'].payload.safeParse(request.payload);
+          if (!parsed.success) throw new Rejection('VALIDATION', describeIssues(parsed.error));
+          const hash = requestHash(request.type, parsed.data);
+          const earlier = bundlesWithoutStore.get(opId);
+          if (earlier) {
+            if (earlier.hash === hash) return earlier.response;
+            throw new Rejection(
+              'OP_ID_CONFLICT',
+              'This opId was already used for a different request',
+            );
+          }
+          const nowMs = clock.nowMs();
+          const name = bundleFileName(null, nowMs);
+          let file: string;
+          try {
+            const text = buildBundle({ ...diagEnvBase(), status }, null, nowMs);
+            file = writeBundle(parsed.data.destinationDir, name, text);
+          } catch (e) {
+            recordMachine('diag.bundle_exported', 'failed', {
+              mode,
+              why: e instanceof BundleWriteError ? e.message : 'write failed',
+            });
+            throw bundleRejection(e);
+          }
+          recordMachine('diag.bundle_exported', 'ok', { mode, file: name });
+          const response: ResponseEnvelope = { opId, status: 'ok', result: { path: file } };
+          bundlesWithoutStore.set(opId, { hash, response });
+          return response;
+        }
         // A problem mode answers only app.status (contract; review 17).
         case 'op.status':
           if (mode !== 'noStore') break;

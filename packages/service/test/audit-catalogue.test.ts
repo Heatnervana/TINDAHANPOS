@@ -54,9 +54,7 @@ const EXTRAS: Record<string, string> = {
 };
 
 /** Codes whose command arrives with a later story of this slice. */
-const PENDING: Record<string, string> = {
-  'diag.bundle_exported': 'US8, T068',
-};
+const PENDING: Record<string, string> = {};
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

@@ -1,6 +1,6 @@
 // T063: the backup result shows the file size in the units Windows uses.
 import { describe, expect, it } from 'vitest';
-import { sizeText } from './SettingsScreen.tsx';
+import { sizeText } from './size-text.ts';
 
 describe('sizeText', () => {
   it('uses bytes, then KB, MB and GB with one decimal', () => {

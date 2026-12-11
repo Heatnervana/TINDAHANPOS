@@ -8,6 +8,8 @@ import { secretIssue } from '@tindahanpos/domain';
 import { Button, Message, Screen, TextField } from '../../ui/controls.tsx';
 import { AskManager } from '../override/AskManager.tsx';
 import { RecoveryCode } from '../setup/RecoveryCode.tsx';
+import { Diagnostics } from '../diag/Diagnostics.tsx';
+import { sizeText } from './size-text.ts';
 
 interface Settings {
   business: {
@@ -83,6 +85,11 @@ export function SettingsScreen({
       {me.user.role === 'owner' && !training && <RecoveryCodeSection onIssued={setNewCode} />}
       <OwnSecretForm me={me} />
       {can('training.manage') && !training && <TrainingSection onOpened={onTrainingOpened} />}
+      {can('diag.view') && (
+        <Section title="About & diagnostics">
+          <Diagnostics />
+        </Section>
+      )}
     </Screen>
   );
 }
@@ -363,19 +370,6 @@ function OwnSecretForm({ me }: { me: SignedIn }) {
       </form>
     </Section>
   );
-}
-
-/** 1536 → "1.5 KB"; 12_345_678 → "11.8 MB" (binary units, as Windows shows file sizes). */
-export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${bytes} bytes`;
-  const units = ['KB', 'MB', 'GB'] as const;
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toFixed(1)} ${units[unit]}`;
 }
 
 /** AC-504: a new recovery code after the owner types their password again. */
