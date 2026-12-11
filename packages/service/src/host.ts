@@ -19,7 +19,13 @@ import {
   type ServiceEvent,
 } from '@tindahanpos/contracts';
 import { systemClock, type Clock, type JsonValue } from '@tindahanpos/domain';
-import { migrate, openStore, schemaVersion, type Db } from '@tindahanpos/store-sqlite';
+import {
+  migrate,
+  openStore,
+  schemaVersion,
+  type ChainCheck,
+  type Db,
+} from '@tindahanpos/store-sqlite';
 import type { CallContext } from './bus.ts';
 import type { AppMode, AppStatus } from './commands/app-status.ts';
 import type { StoreDeps } from './commands/build-store.ts';
@@ -223,6 +229,9 @@ export function startServiceHost(
       schemaVersion: schema,
       diskState: disk?.state() ?? 'ok',
       ...(problem ? { problem } : {}),
+      ...(current?.runtime.auditIntegrity()
+        ? { auditIntegrity: current.runtime.auditIntegrity()! }
+        : {}),
     };
   }
 
@@ -245,7 +254,8 @@ export function startServiceHost(
 
   /** machine-audit.log (R-14). A failure to write it is logged, never fatal. */
   function recordMachine(
-    event: 'service.restarted' | 'recovery_mode.entered' | 'schema.upgrade_failed',
+    event:
+      'service.restarted' | 'recovery_mode.entered' | 'schema.upgrade_failed' | 'integrity.failed',
     result: 'ok' | 'failed',
     detail: { [key: string]: JsonValue },
   ): void {
@@ -280,6 +290,8 @@ export function startServiceHost(
         if (error.cause.code !== undefined) detail['causeCode'] = error.cause.code;
       }
     }
+    // FR-030 "integrity-check results": a damaged store is named as such before the mode change.
+    if (found.reason === 'integrity') recordMachine('integrity.failed', 'failed', detail);
     recordMachine(
       next === 'upgradeFailed' ? 'schema.upgrade_failed' : 'recovery_mode.entered',
       'failed',
@@ -303,7 +315,12 @@ export function startServiceHost(
     { ok: true; store: OpenedStore; schema: number } | { ok: false; error: StartError };
 
   /** Builds the runtime over an open, current store. Closes `db` on failure. */
-  function bind(db: Db, file: string, kind: 'real' | 'training'): Attached {
+  function bind(
+    db: Db,
+    file: string,
+    kind: 'real' | 'training',
+    startupChain?: ChainCheck | null,
+  ): Attached {
     let meta: { store_id: string; kind: string } | undefined;
     try {
       meta = db.prepare('SELECT store_id, kind FROM store_meta').get() as typeof meta;
@@ -324,6 +341,7 @@ export function startServiceHost(
         status,
         onEvent: sendTo,
         disk: { assertWritable: () => disk?.assertWritable() },
+        ...(startupChain !== undefined ? { startupChain } : {}),
         onInternalError: (type, opId, error) =>
           log?.error('command failed', {
             type,
@@ -399,10 +417,10 @@ export function startServiceHost(
       });
     }
     if (outcome.chain && !outcome.chain.ok) {
-      // AC-403 (owner warning and audit event) is US4, task T057.
+      // AC-403: the runtime records audit.chain_failed and app.status warns the owner.
       log?.warn('audit chain check failed', { firstBadSeq: outcome.chain.firstBadSeq ?? null });
     }
-    const attached = bind(outcome.db, file, 'real');
+    const attached = bind(outcome.db, file, 'real', outcome.chain);
     if (attached.ok) return activate(attached);
     const up = outcome.upgraded;
     if (up) {

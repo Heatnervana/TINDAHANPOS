@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LockScreen } from '../features/auth/LockScreen.tsx';
 import { SignIn } from '../features/auth/SignIn.tsx';
 import { SettingsScreen } from '../features/settings/SettingsScreen.tsx';
+import { AuditScreen } from '../features/audit/AuditScreen.tsx';
 import { RecoveryCode } from '../features/setup/RecoveryCode.tsx';
 import { SetupWizard } from '../features/setup/SetupWizard.tsx';
 import { TrainingBanner } from '../features/setup/TrainingBanner.tsx';
@@ -52,7 +53,7 @@ type View =
   | { kind: 'setup' }
   | { kind: 'recoveryCode'; code: string; status: AppStatus | null };
 
-type Page = 'home' | 'users' | 'settings';
+type Page = 'home' | 'users' | 'audit' | 'settings';
 
 interface Auth {
   me: SignedIn;
@@ -244,6 +245,20 @@ export function App() {
     <div className="flex h-full flex-col">
       {status?.mode === 'training' && <TrainingBanner />}
       <DiskBanner state={status?.diskState ?? 'ok'} />
+      {status?.auditIntegrity &&
+        auth &&
+        !auth.locked &&
+        auth.me.permissions.includes('audit.view') && (
+          <div
+            className="w-full bg-danger-soft px-6 py-2 text-center font-semibold text-danger-soft-ink"
+            role="alert"
+            data-testid="audit-integrity-banner"
+          >
+            The audit history was changed outside TindahanPOS, starting at entry #
+            {status.auditIntegrity.firstBadSeq}. TindahanPOS still works. Keep this PC&apos;s data
+            as it is and contact support.
+          </div>
+        )}
       {working && auth && view.kind === 'status' && renderBar(auth.me)}
       {renderView()}
       <footer className="flex justify-between gap-4 border-t border-rule-2 px-6 py-2 text-label text-muted">
@@ -283,6 +298,7 @@ export function App() {
         </span>
         {nav('home', 'Home')}
         {(can('user.manage') || can('user.resetCashierPin')) && nav('users', 'People')}
+        {nav('audit', 'Audit history')}
         {nav('settings', 'Settings')}
         <Button variant="secondary" onClick={lock} data-testid="lock">
           Lock <span className="ml-2 text-label text-muted">Ctrl+L</span>
@@ -362,6 +378,9 @@ export function App() {
           return <LockScreen locked={auth.me} training={training} onUnlocked={signedIn} />;
         }
         if (page === 'users') return <UsersScreen me={auth.me} onMeChanged={meChanged} />;
+        if (page === 'audit') {
+          return <AuditScreen me={auth.me} onIntegrityChecked={() => void refresh()} />;
+        }
         if (page === 'settings') {
           return (
             <SettingsScreen

@@ -21,5 +21,5 @@ Date: 2026-12-11 · Machine: owner's dev PC (Windows 10 Pro 19045, Node 24.18, n
 ## Test-first record
 No red run of `override.test.ts` is recorded (the session's context was reset while the service and its tests were being written), so this evidence does not show the tests failed first. The window component and its e2e test were written after the service.
 
-## Open
-- The `audit.query` approval (one filter, paged for 60 s, consumed as `read:<approvalId>`) is implemented in `useApproval` but has no command to use it until `audit.query` exists (T058, Phase 7); its test lands there. T053 and T055 are ticked then.
+## Audit approval (added in Phase 7)
+The `audit.query` approval (one filter, paged for 60 s, consumed as `read:<approvalId>`) is tested in `audit-query.test.ts` and `us4-audit.spec.ts`: see [us4-audit.md](us4-audit.md). T053 and T055 were ticked then.

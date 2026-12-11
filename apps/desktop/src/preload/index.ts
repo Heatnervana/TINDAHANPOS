@@ -1,6 +1,7 @@
 // Sandboxed preload (task T023). Exposes a frozen `window.pos` with:
 //   invoke(request) : only command types in the published allow-list (packages/contracts), size-capped
 //   on(type, fn)    : only the published service events
+//   pickFolder()    : the Windows folder picker (main process); resolves to the chosen path or null
 // Commands travel on a MessagePort that main brokers to the core service (research R-1). If the
 // service restarts, requests in flight resolve as retryable SERVICE_UNAVAILABLE; the caller retries
 // with the same opId (or asks op.status), so nothing is lost or duplicated.
@@ -167,6 +168,10 @@ const bridge: PosBridge = Object.freeze({
   }),
   invoke,
   on,
+  pickFolder: async (): Promise<string | null> => {
+    const picked: unknown = await ipcRenderer.invoke('pos:pickFolder');
+    return typeof picked === 'string' ? picked : null;
+  },
 });
 
 contextBridge.exposeInMainWorld('pos', bridge);

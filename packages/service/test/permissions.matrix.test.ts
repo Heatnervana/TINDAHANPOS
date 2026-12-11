@@ -4,8 +4,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { COMMAND_TYPES } from '@tindahanpos/contracts';
+import { OVERRIDE_RULES } from '@tindahanpos/domain';
 import { describe, expect, it } from 'vitest';
-import { openTrainingStore } from '../src/index.ts';
+import { approvalHash, openTrainingStore } from '../src/index.ts';
+import { tempDir } from './helpers.ts';
 import {
   OWNER_PASSWORD,
   PASSWORDS,
@@ -83,8 +85,10 @@ const PROBES: Record<string, Probe | { todo: string }> = {
   'Change idle lock period': (fx, _ids, token) => [
     fx.w('settings.update', { idleLockMinutes: 10 }, token),
   ],
-  'View / filter audit history': { todo: 'audit.query arrives with US4 (T052+)' },
-  'Export audit history': { todo: 'audit.export arrives with US4' },
+  'View / filter audit history': (fx, _ids, token) => [fx.r('audit.query', { page: 0 }, token)],
+  'Export audit history': (fx, _ids, token) => [
+    fx.w('audit.export', { filter: {}, destinationPath: path.join(tempDir(), 'audit.csv') }, token),
+  ],
   'Back up now': { todo: 'backup.now arrives with US7' },
   'Diagnostics view / support bundle': { todo: 'diag.* arrive with US8' },
   'Recovery mode (no sign-in possible): diagnostics + support bundle': {
@@ -106,7 +110,87 @@ const PROBES: Record<string, Probe | { todo: string }> = {
   },
 };
 
-const OVERRIDE_TODO = 'manager override (override.request) arrives with US3';
+/** The command a cashier would ask a manager to approve, per matrix row (override column). */
+const OVERRIDE_CASES: Record<
+  string,
+  { kind: 'R' | 'W'; type: string; payload: Record<string, unknown> }
+> = {
+  'Create / deactivate / change role of users': {
+    kind: 'W',
+    type: 'user.create',
+    payload: { displayName: 'New Person', username: 'newperson', role: 'cashier', secret: '5555' },
+  },
+  'Reset cashier PIN': { kind: 'W', type: 'user.resetSecret', payload: { newSecret: '9876' } },
+  'Reset manager password': {
+    kind: 'W',
+    type: 'user.resetSecret',
+    payload: { newSecret: 'reset-manager-9' },
+  },
+  'Edit business/register details': {
+    kind: 'W',
+    type: 'settings.update',
+    payload: { business: { name: 'Renamed Store', address: 'New address' } },
+  },
+  'Change idle lock period': {
+    kind: 'W',
+    type: 'settings.update',
+    payload: { idleLockMinutes: 10 },
+  },
+  'View / filter audit history': { kind: 'R', type: 'audit.query', payload: { page: 0 } },
+  'Export audit history': {
+    kind: 'W',
+    type: 'audit.export',
+    payload: { filter: {}, destinationPath: 'C:\\not-written\\audit.csv' },
+  },
+  'Back up now': { kind: 'W', type: 'backup.now', payload: { destinationDir: 'C:\\not-written' } },
+  'Diagnostics view / support bundle': {
+    kind: 'W',
+    type: 'diag.exportBundle',
+    payload: { destinationDir: 'C:\\not-written' },
+  },
+  'Open / reset / delete training store (`fiscal_status = not_activated` only)': {
+    kind: 'W',
+    type: 'setup.openTraining',
+    payload: {},
+  },
+};
+
+/**
+ * A cashier asks the manager. ✓: the approved action runs once. ✗: no approval can be given, or the
+ * one given does not let the action run.
+ */
+function overrideProbe(label: string, allowed: boolean) {
+  const c = OVERRIDE_CASES[label];
+  if (!c) throw new Error(`no override case for ${label}`);
+  const fx = realStore();
+  const ids = fx.staff();
+  const cashier = fx.signIn(ids.cashier, PINS.cashier, 2);
+  const payload =
+    c.type === 'user.resetSecret' ? { ...c.payload, userId: ids.cashier2 } : c.payload;
+  const target = OVERRIDE_RULES[c.type]?.target ?? 'none';
+  const asked = fx.w(
+    'override.request',
+    {
+      operation: c.type,
+      target,
+      requestHash: approvalHash(c.type, payload),
+      approver: { userId: ids.manager, secret: PASSWORDS.manager },
+      reason: 'Matrix check',
+    },
+    cashier,
+    2,
+  );
+  if (asked.status !== 'ok') {
+    expect(allowed).toBe(false);
+    expect(asked).toMatchObject({ error: { code: 'VALIDATION' } });
+    return;
+  }
+  const approvalId = (asked.result as { approvalId: string }).approvalId;
+  const run = c.kind === 'R' ? fx.r : fx.w;
+  const res = run(c.type, { ...payload, approvalId }, cashier, 2);
+  if (allowed) expect(res).toMatchObject({ status: 'ok' });
+  else expect(res).toMatchObject({ status: 'rejected' });
+}
 
 describe('permission matrix (spec.md), every cell through the service', () => {
   const rows = readMatrix();
@@ -164,7 +248,8 @@ describe('permission matrix (spec.md), every cell through the service', () => {
       }
       const override = row.cells.override;
       if (override === '✓' || override === '✗' || override.startsWith('✓')) {
-        it.todo(`cashier + manager override ${override}: ${OVERRIDE_TODO}`);
+        it(`cashier + manager override ${override}`, () =>
+          overrideProbe(row.label, override.startsWith('✓')));
       }
     });
   }

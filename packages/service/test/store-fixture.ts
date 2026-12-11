@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { newUuidV7, type ServiceEvent } from '@tindahanpos/contracts';
-import { openStore, type Db } from '@tindahanpos/store-sqlite';
+import { openStore, verifyChain, type Db } from '@tindahanpos/store-sqlite';
 import { createStore, createStoreRuntime, type StoreRuntime } from '../src/index.ts';
 import { onCleanup, tempDir } from './helpers.ts';
 
@@ -52,10 +52,13 @@ export function attach({
   root,
   storeId,
   clock,
+  verifyAtStart = false,
 }: {
   root: string;
   storeId: string;
   clock: FakeClock;
+  /** Run the startup audit-chain check (AC-403), as the host does after startStore. */
+  verifyAtStart?: boolean;
 }) {
   const file = path.join(root, 'stores', storeId, 'store.db');
   const db: Db = openStore(file);
@@ -67,6 +70,7 @@ export function attach({
     deps: { root, appVersion: '0.1.0+test', clock },
     onEvent: (webContentsId, event) => events.push({ webContentsId, event }),
     onInternalError: (type, _opId, error) => internalErrors.push({ type, error }),
+    ...(verifyAtStart ? { startupChain: verifyChain(db) } : {}),
   });
   let closed = false;
   /** Graceful stop: the runtime ends its sessions, then the file is closed. */

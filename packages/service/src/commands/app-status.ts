@@ -18,6 +18,8 @@ export interface AppStatus {
   diskState: 'ok' | 'warning' | 'critical';
   /** Why the store is not open (recovery, refused, upgradeFailed). */
   problem?: StartProblem;
+  /** The audit chain check failed in this run (AC-403). */
+  auditIntegrity?: { firstBadSeq: number };
 }
 
 // Compile-time check: the modes and problem reasons here and in the contract are the same set.

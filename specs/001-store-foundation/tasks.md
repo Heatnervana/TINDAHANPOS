@@ -151,21 +151,21 @@ Monorepo per plan.md: `apps/desktop/src/{main,preload,renderer}`, `packages/{con
 ## Phase 6: User Story 3 - Manager override (P2)
 
 ### Tests first
-- [ ] T053 [P] [US3] `packages/service/test/override.test.ts`: approve (AC-301), wrong/cashier credentials, cancel via `override.cancel` (AC-302), audit-query approval scope (one filter, 60 s, by `approval_id`), replay and expiry (AC-303), self-approval refused (data-model.md `override_approval.operation`, `override_approval.target`, `override_approval.request_hash`, `override_approval.approver_user_id`, `override_approval.expires_utc`, `override_approval.consumed_op_id`, `override_approval.reason`)
+- [x] T053 [P] [US3] `packages/service/test/override.test.ts`: approve (AC-301), wrong/cashier credentials, cancel via `override.cancel` (AC-302), audit-query approval scope (one filter, 60 s, by `approval_id`), replay and expiry (AC-303), self-approval refused (data-model.md `override_approval.operation`, `override_approval.target`, `override_approval.request_hash`, `override_approval.approver_user_id`, `override_approval.expires_utc`, `override_approval.consumed_op_id`, `override_approval.reason`) — ✅ [evidence](evidence/us3-override.md) (audit approval: [us4-audit](evidence/us4-audit.md))
 - [x] T054 [P] [US3] E2E `tests/e2e/us3-override.spec.ts` — ✅ [evidence](evidence/us3-override.md)
 
 ### Implementation
-- [ ] T055 [US3] `packages/service/src/commands/override.ts` plus approval consumption in `settings.update` and `audit.query`
+- [x] T055 [US3] `packages/service/src/commands/override.ts` plus approval consumption in `settings.update` and `audit.query` — ✅ [evidence](evidence/us3-override.md) (audit approval: [us4-audit](evidence/us4-audit.md))
 - [x] T056 [US3] Renderer: an inline "Ask a manager" dialog component, reusable for later slices — ✅ [evidence](evidence/us3-override.md)
 
 ---
 
 ## Phase 7: User Story 4 - Audit history (P2)
 
-- [ ] T057 [P] [US4] Tests in `packages/service/test/audit-query.test.ts`: filter and paging (AC-401), no purge path exists (FR-033), no edit/delete command exists (AC-402), chain failure event at startup (AC-403), export redaction (AC-404)
-- [ ] T057a [P] [US4] Event-catalogue test: the codes in contracts/commands.md equal FR-030's list plus the documented extras, and each command emits its code (data-model.md `audit_entry.event`, `audit_entry.detail_json`)
-- [ ] T058 [US4] `packages/service/src/commands/audit.ts`: `audit.query|export|verifyChain`, plus incremental verification at startup
-- [ ] T059 [US4] Renderer audit screen with filters, tabular time and keyboard navigation
+- [x] T057 [P] [US4] Tests in `packages/service/test/audit-query.test.ts`: filter and paging (AC-401), no purge path exists (FR-033), no edit/delete command exists (AC-402), chain failure event at startup (AC-403), export redaction (AC-404) — ✅ [evidence](evidence/us4-audit.md)
+- [x] T057a [P] [US4] Event-catalogue test: the codes in contracts/commands.md equal FR-030's list plus the documented extras, and each command emits its code (data-model.md `audit_entry.event`, `audit_entry.detail_json`) — ✅ [evidence](evidence/us4-audit.md)
+- [x] T058 [US4] `packages/service/src/commands/audit.ts`: `audit.query|export|verifyChain`, plus incremental verification at startup — ✅ [evidence](evidence/us4-audit.md)
+- [x] T059 [US4] Renderer audit screen with filters, tabular time and keyboard navigation — ✅ [evidence](evidence/us4-audit.md)
 
 ---
 

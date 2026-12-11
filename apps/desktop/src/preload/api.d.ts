@@ -7,6 +7,8 @@ export interface PosBridge {
   invoke(request: RequestEnvelope): Promise<ResponseEnvelope>;
   /** Subscribes to a service event. Returns the unsubscribe function. */
   on(type: ServiceEventType, listener: (data: Record<string, unknown>) => void): () => void;
+  /** Opens the Windows folder picker. Resolves to the chosen folder, or null when cancelled. */
+  pickFolder(): Promise<string | null>;
 }
 
 declare global {

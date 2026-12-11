@@ -205,7 +205,10 @@ const auditEntry = z.strictObject({
   businessTime: z.string(),
   clockAnomaly: z.boolean(),
   actorUserId: z.string().nullable(),
+  /** The user's display name now (null for system events or an unknown id). */
+  actorName: z.string().nullable(),
   approverUserId: z.string().nullable(),
+  approverName: z.string().nullable(),
   event: auditEvent,
   target: z.string().nullable(),
   reason: z.string().nullable(),
@@ -228,6 +231,8 @@ const results = {
     schemaVersion: z.number().int().nullable(),
     diskState,
     problem: startProblem.optional(),
+    /** The audit history failed its integrity check in this run (AC-403): warn the owner. */
+    auditIntegrity: z.strictObject({ firstBadSeq: z.number().int() }).optional(),
   }),
   'setup.createStore': z.union([
     z.strictObject({ storeId: uuidV7, recoveryCode: z.string() }),

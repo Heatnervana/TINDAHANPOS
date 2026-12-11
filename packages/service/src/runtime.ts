@@ -3,7 +3,7 @@
 // CallContext before the bus sees it. The host (host.ts) keeps one runtime per open store; tests drive
 // a runtime directly with a fake clock.
 import type { ResponseEnvelope, ServiceEvent } from '@tindahanpos/contracts';
-import { AuditWriter, schemaVersion, type Db } from '@tindahanpos/store-sqlite';
+import { AuditWriter, schemaVersion, type ChainCheck, type Db } from '@tindahanpos/store-sqlite';
 import {
   createBus,
   type Bus,
@@ -14,6 +14,7 @@ import {
 import { authCommands } from './auth/commands.ts';
 import { Sessions } from './auth/sessions.ts';
 import { listUsersCommand, statusCommand, type AppStatus } from './commands/app-status.ts';
+import { auditCommands, recordStartupChain, type AuditIntegrity } from './commands/audit.ts';
 import type { StoreDeps } from './commands/build-store.ts';
 import { overrideCommands } from './commands/override.ts';
 import { settingsCommands } from './commands/settings.ts';
@@ -32,6 +33,8 @@ export interface StoreRuntimeOptions {
   disk?: DiskGuard;
   onInternalError?: (type: string, opId: string | undefined, error: unknown) => void;
   training?: Pick<TrainingCommandDeps, 'onTrainingOpened' | 'onTrainingRemoved'>;
+  /** The audit chain check from startup (AC-403): a failure is recorded and the owner warned. */
+  startupChain?: ChainCheck | null;
 }
 
 export interface StoreMeta {
@@ -52,6 +55,8 @@ export interface StoreRuntime {
   windowClosed(webContentsId: number): void;
   /** Graceful stop: ends the sessions. The caller closes the database. */
   close(): void;
+  /** Set while the audit chain is known to be broken in this run (AC-403). */
+  auditIntegrity(): { firstBadSeq: number } | null;
 }
 
 const sessionToken = (raw: unknown): string | undefined => {
@@ -67,6 +72,8 @@ const requestType = (raw: unknown): string | undefined => {
 export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
   const { db, kind, deps } = options;
   const audit = new AuditWriter(db, deps.clock);
+  const integrity: AuditIntegrity = { broken: null };
+  recordStartupChain(options.startupChain, integrity, (entry) => audit.append(entry));
   const sessions = new Sessions(db, deps.clock, audit, options.onEvent ?? (() => {}), (what, e) =>
     options.onInternalError?.(what, undefined, e),
   );
@@ -86,6 +93,7 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
       appVersion: deps.appVersion,
       schemaVersion: schemaVersion(db),
       diskState: 'ok',
+      ...(integrity.broken ? { auditIntegrity: integrity.broken } : {}),
     }));
 
   const handlers: CommandHandler[] = [
@@ -95,6 +103,7 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     ...userCommands(sessions, deps.clock),
     ...settingsCommands(deps.clock),
     ...overrideCommands(deps.clock),
+    ...auditCommands(deps.clock, kind, integrity),
   ] as CommandHandler[];
   if (kind === 'real') {
     handlers.push(
@@ -132,5 +141,6 @@ export function createStoreRuntime(options: StoreRuntimeOptions): StoreRuntime {
     sessionsEndedAtStart: sessions.endedAtStart,
     windowClosed: (webContentsId) => sessions.windowClosed(webContentsId),
     close: () => sessions.closeAll(),
+    auditIntegrity: () => integrity.broken,
   };
 }

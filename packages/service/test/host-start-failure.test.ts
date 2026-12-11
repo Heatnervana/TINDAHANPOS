@@ -50,6 +50,12 @@ function store(version: 'v1' | 'latest') {
 
 const sqliteError = (code: string) =>
   Object.assign(new Error('synthetic'), { name: 'SqliteError', code });
+const machineEvents = (root: string): string[] =>
+  readFileSync(path.join(root, 'machine-audit.log'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => (JSON.parse(l) as { event: string }).event);
+
 const lastMachineEntry = (root: string) =>
   JSON.parse(
     readFileSync(path.join(root, 'machine-audit.log'), 'utf8').trim().split('\n').at(-1) ?? '{}',
@@ -90,6 +96,9 @@ describe('the store opened but its runtime did not start', () => {
       expect(await send({ type: 'app.status', v: 1, payload: {} })).toMatchObject({
         result: { mode: 'recovery', problem: { reason } },
       });
+      // A damaged file is also recorded as integrity.failed (FR-030 "integrity-check results").
+      const events = machineEvents(root);
+      expect(events.includes('integrity.failed')).toBe(reason === 'integrity');
     }
   });
 

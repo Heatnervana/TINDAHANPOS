@@ -48,7 +48,7 @@ flowchart TB
 | Layer | Owns | Must not |
 |---|---|---|
 | Renderer | Screens, focus, keyboard and scanner input handling, unsaved cart draft (mirrored to the service on every change; see §6) | Touch Node, the filesystem or the DB; decide permissions; compute authoritative totals |
-| Preload | A frozen API exposing `invoke` for **allow-listed command types** and `on` for allow-listed events | Expose `ipcRenderer`, generic channels or Node objects |
+| Preload | A frozen API exposing `invoke` for **allow-listed command types**, `on` for allow-listed events, and `pickFolder()` (Phase 7: the main process opens the Windows folder picker for the trusted window and returns only the chosen path; the service still checks and writes the file) | Expose `ipcRenderer`, generic channels or Node objects |
 | Main | Lifecycle, window and navigation policy, IPC sender validation (app origin and top frame only), routing to the service, OS dialogs, raw spooler access if it must be native | Business rules, SQL |
 | Core service | Command execution, sessions, authorization, transactions, idempotency, audit, background jobs | Import `electron`. It runs under `utilityProcess` today and under a plain Node host for LAN mode later |
 | Adapters | SQLite access and migrations, printing, files, time | Business decisions |

@@ -11,6 +11,7 @@ import {
   protocol,
   session,
   type IpcMainEvent,
+  type IpcMainInvokeEvent,
 } from 'electron';
 import { ServiceSupervisor } from './service.ts';
 
@@ -85,7 +86,7 @@ let mainWindow: BrowserWindow | null = null;
 let supervisor: ServiceSupervisor | null = null;
 
 /** Only our own window's top frame, showing our own UI, may ask for a service port. */
-function isTrustedSender(event: IpcMainEvent): boolean {
+function isTrustedSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const frame = event.senderFrame;
   if (
     !mainWindow ||
@@ -102,6 +103,17 @@ function isTrustedSender(event: IpcMainEvent): boolean {
 
 ipcMain.on('pos:connect', (event) => {
   if (isTrustedSender(event)) supervisor?.connect(event.sender);
+});
+
+// The Windows folder picker for exports and backups (T059, T063). The window only learns the path the
+// person chose; the service checks and writes the file.
+ipcMain.handle('pos:pickFolder', async (event): Promise<string | null> => {
+  if (!isTrustedSender(event) || !mainWindow) return null;
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choose a folder',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  return picked.canceled ? null : (picked.filePaths[0] ?? null);
 });
 
 app.on('second-instance', () => {

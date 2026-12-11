@@ -16,7 +16,7 @@ test('the shell opens offline from the app:// scheme with an isolated renderer',
       bridgeKeys: Object.keys(window.pos),
       frozen: Object.isFrozen(window.pos),
     }));
-    expect(exposed).toEqual({ require: 'undefined', process: 'undefined', bridgeKeys: ['build', 'invoke', 'on'], frozen: true });
+    expect(exposed).toEqual({ require: 'undefined', process: 'undefined', bridgeKeys: ['build', 'invoke', 'on', 'pickFolder'], frozen: true });
   } finally {
     await close();
   }

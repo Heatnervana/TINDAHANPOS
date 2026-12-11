@@ -91,6 +91,8 @@ export interface AppStatus {
   schemaVersion: number | null;
   diskState: 'ok' | 'warning' | 'critical';
   problem?: StartProblem;
+  /** The audit history failed its check in this run (AC-403). */
+  auditIntegrity?: { firstBadSeq: number };
 }
 
 export type Role = 'owner' | 'manager' | 'cashier';

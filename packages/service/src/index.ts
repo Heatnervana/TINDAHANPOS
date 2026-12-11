@@ -83,3 +83,4 @@ export {
   type UpgradeStep,
 } from './startup.ts';
 export { approvalHash, overrideCommands, useApproval } from './commands/override.ts';
+export { AUDIT_PAGE_SIZE, auditCommands } from './commands/audit.ts';
