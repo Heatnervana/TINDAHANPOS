@@ -4,6 +4,7 @@ import path from 'node:path';
 import { canonicalJson, type Clock } from '@tindahanpos/domain';
 import { describe, expect, it } from 'vitest';
 import { AuditWriter, GENESIS_HASH, migrate, openStore, verifyChain } from '../src/index.ts';
+import { entryHash, rowJson } from '../src/audit.ts';
 import { tempDir } from './helpers.ts';
 
 class FakeClock implements Clock {
@@ -84,6 +85,23 @@ describe('audit hash chain', () => {
     db.exec('drop trigger audit_entry_no_update');
     db.exec("update audit_entry set actor_user_id = 'intruder' where seq = 7");
     expect(verifyChain(db)).toEqual({ ok: false, lastSeq: 10, firstBadSeq: 7 });
+    db.close();
+  });
+
+  it('keeps verifying text with a lone surrogate, which SQLite stores as U+FFFD (T071 review)', () => {
+    const { db, writer } = setup();
+    writer.append({
+      event: 'override.approved',
+      result: 'ok',
+      actorUserId: 'u1',
+      target: 'settings \ud800',
+      reason: 'busy store \udfff today',
+      detail: { note: 'half \ud83d pair' },
+    });
+    writer.append({ event: 'auth.signin', result: 'ok', actorUserId: 'u2' });
+    expect(verifyChain(db)).toEqual({ ok: true, lastSeq: 2 });
+    const row = db.prepare('SELECT target, reason FROM audit_entry WHERE seq = 1').get();
+    expect(row).toEqual({ target: 'settings \ufffd', reason: 'busy store \ufffd today' });
     db.close();
   });
 
@@ -200,5 +218,79 @@ describe('chain stability across schema changes (review fix)', () => {
     writer.append({ event: 'auth.signout', result: 'ok', actorUserId: 'u0' });
     expect(verifyChain(db)).toEqual({ ok: true, lastSeq: 4 });
     db.close();
+  });
+});
+
+// S1/T071: the start-up chain check uses a fixed-shape encoder for speed. It must give the same
+// bytes as canonicalJson for every row, or old entries would stop verifying.
+describe('fast row encoding (T071)', () => {
+  const base = {
+    seq: 1,
+    entry_id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
+    at_utc: '2026-12-10T01:00:00.000Z',
+    business_time: '2026-12-10T09:00:00.000+08:00',
+    clock_anomaly: 0 as const,
+    actor_user_id: null,
+    approver_user_id: null,
+    event: 'auth.signin' as const,
+    target: null,
+    reason: null,
+    result: 'ok' as const,
+    op_id: null,
+    detail_json: '{}',
+  };
+  const odd = [
+    'Aling Nena\'s "store"',
+    'back\\slash / slash',
+    'tab\tnew\nline\u0000\u001f',
+    'ñ é 中文 😀 \u2028 \u2029',
+    '\ud800 lone surrogate',
+    '',
+    '{"before":{"idleLockMinutes":5},"after":{"idleLockMinutes":7}}',
+  ];
+
+  it('gives the same text as canonicalJson for every column and value shape', () => {
+    const rows = [
+      base,
+      { ...base, seq: 9_007_199_254_740_991, clock_anomaly: 1 as const },
+      ...odd.map((text, i) => ({
+        ...base,
+        seq: i + 2,
+        actor_user_id: text,
+        approver_user_id: text,
+        target: text,
+        reason: text,
+        op_id: text,
+        detail_json: text,
+      })),
+    ];
+    for (const row of rows) expect(rowJson(row)).toBe(canonicalJson(row));
+  });
+
+  it('falls back to canonicalJson for a shape it does not know', () => {
+    const extra = { ...base, extra_column: 'x' } as unknown as typeof base;
+    expect(rowJson(extra)).toBe(canonicalJson(extra));
+    const bool = { ...base, clock_anomaly: true } as unknown as typeof base;
+    expect(rowJson(bool)).toBe(canonicalJson(bool));
+    class Row {
+      constructor() {
+        Object.assign(this, base);
+      }
+    }
+    const instance = new Row() as unknown as typeof base;
+    expect(() => rowJson(instance)).toThrow(TypeError);
+    const nan = { ...base, seq: Number.NaN };
+    expect(() => rowJson(nan)).toThrow(TypeError);
+  });
+
+  it('keeps entryHash = SHA-256(prev_hash ‖ canonical JSON)', () => {
+    for (const text of odd) {
+      const row = { ...base, reason: text };
+      expect(entryHash(GENESIS_HASH, row)).toBe(
+        createHash('sha256')
+          .update(GENESIS_HASH + canonicalJson(row))
+          .digest('hex'),
+      );
+    }
   });
 });

@@ -32,6 +32,7 @@ import {
   verifyMachineAudit,
   type StartOptions,
 } from '../src/index.ts';
+import { checkChainAtStart } from '../src/startup.ts';
 import { onCleanup, tempDir } from './helpers.ts';
 import { boot } from './host-harness.ts';
 import { fakeClock } from './store-fixture.ts';
@@ -413,5 +414,18 @@ describe('through the service host (T048, T051)', () => {
     expect(await send({ type: 'auth.listUsers', v: 1, payload: {} })).toMatchObject({
       status: 'ok',
     });
+  });
+});
+
+// T071 review (F1): a chain that cannot be read is not a chain that passed. Before, a throw became
+// "no result", which app.status and the last-checked time treated as a pass, with no warning.
+describe('audit chain check at start', () => {
+  it('counts a chain it cannot read as failed from the first entry (AC-403), without stopping the start', () => {
+    const unreadable = {
+      prepare() {
+        throw new Error('disk I/O error');
+      },
+    } as unknown as Parameters<typeof checkChainAtStart>[0];
+    expect(checkChainAtStart(unreadable)).toEqual({ ok: false, lastSeq: 0, firstBadSeq: 1 });
   });
 });

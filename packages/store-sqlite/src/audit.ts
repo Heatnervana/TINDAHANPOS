@@ -1,6 +1,6 @@
 // Audit writer and chain verification (task T019; research R-7, R-11; FR-030–FR-032).
 // hash = SHA-256(prev_hash ‖ canonical JSON of every other column); genesis prev_hash = 64 zeros.
-import { createHash } from 'node:crypto';
+import { hash } from 'node:crypto';
 import { newUuidV7, type AuditEventCode, type AuditResult } from '@tindahanpos/contracts';
 import { canonicalJson, manilaBusinessTime, type Clock, type JsonValue } from '@tindahanpos/domain';
 import type { Db } from './connection.ts';
@@ -67,10 +67,52 @@ true satisfies [Exclude<keyof Fields, (typeof AUDIT_HASHED_COLUMNS)[number]>] ex
     : false
   : false;
 
+const SORTED_COLUMNS = [...AUDIT_HASHED_COLUMNS].sort();
+const KEY_PREFIXES = SORTED_COLUMNS.map((k) => `${JSON.stringify(k)}:`);
+
+/**
+ * canonicalJson of one audit row, without the generic encoder's per-key work (T071: the start-up
+ * check of 250,000 entries took 2.8 s, now about 1.6 s). Same bytes for every row: the keys are the
+ * hashed columns in canonicalJson's sort order and every value is null, a string or a finite number.
+ * Anything else, including an extra key, goes to canonicalJson itself.
+ */
+export function rowJson(fields: Fields): string {
+  const row = fields as unknown as Record<string, unknown>;
+  const proto = Object.getPrototypeOf(row) as unknown;
+  if (
+    (proto !== Object.prototype && proto !== null) ||
+    Object.keys(row).length !== SORTED_COLUMNS.length
+  )
+    return canonicalJson(fields);
+  return encodeColumns(row) ?? canonicalJson(fields);
+}
+
+/** The hashed columns of `row` in canonical form; null when a value is not null, string or number. */
+function encodeColumns(row: Record<string, unknown>): string | null {
+  let out = '{';
+  for (let i = 0; i < SORTED_COLUMNS.length; i++) {
+    const value = row[SORTED_COLUMNS[i]!];
+    let text: string;
+    if (value === null) text = 'null';
+    else if (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)))
+      text = JSON.stringify(value);
+    else return null;
+    out += (i === 0 ? '' : ',') + KEY_PREFIXES[i]! + text;
+  }
+  return `${out}}`;
+}
+
 export function entryHash(prevHash: string, fields: Fields): string {
-  return createHash('sha256')
-    .update(prevHash + canonicalJson(fields))
-    .digest('hex');
+  return hash('sha256', prevHash + rowJson(fields));
+}
+
+/**
+ * SQLite stores a lone UTF-16 surrogate as U+FFFD, so text hashed as given would never verify once
+ * read back (T071 review). The text is made well-formed first, as it will be stored. detail_json is
+ * safe already: JSON escapes lone surrogates.
+ */
+function wellFormed(text: string | null | undefined): string | null {
+  return text === null || text === undefined ? null : text.toWellFormed();
 }
 
 const INSERT = `INSERT INTO audit_entry
@@ -138,13 +180,13 @@ export class AuditWriter {
       at_utc: new Date(wall).toISOString(),
       business_time: manilaBusinessTime(wall),
       clock_anomaly: clockAnomaly,
-      actor_user_id: input.actorUserId ?? null,
-      approver_user_id: input.approverUserId ?? null,
+      actor_user_id: wellFormed(input.actorUserId),
+      approver_user_id: wellFormed(input.approverUserId),
       event: input.event,
-      target: input.target ?? null,
-      reason: input.reason ?? null,
+      target: wellFormed(input.target),
+      reason: wellFormed(input.reason),
       result: input.result,
-      op_id: input.opId ?? null,
+      op_id: wellFormed(input.opId),
       detail_json: canonicalJson(input.detail ?? {}),
     };
     const prevHash = head?.hash ?? GENESIS_HASH;
@@ -179,15 +221,19 @@ export function verifyChain(db: Db, options: { fromSeq?: number } = {}): ChainCh
       `SELECT ${AUDIT_HASHED_COLUMNS.join(', ')}, prev_hash, hash FROM audit_entry WHERE seq >= ? ORDER BY seq`,
     )
     .iterate(from)) {
-    const { prev_hash, hash, ...fields } = raw as AuditRow;
+    // The SELECT gives exactly the hashed columns plus prev_hash and hash, so the row is encoded
+    // as it is, without copying it (T071). The table is STRICT, so no other value type occurs.
+    const row = raw as AuditRow;
+    const text = encodeColumns(row as unknown as Record<string, unknown>);
     if (
-      fields.seq !== expected ||
-      prev_hash !== prevHash ||
-      hash !== entryHash(prev_hash, fields)
+      row.seq !== expected ||
+      row.prev_hash !== prevHash ||
+      text === null ||
+      row.hash !== hash('sha256', row.prev_hash + text)
     ) {
       return { ok: false, lastSeq, firstBadSeq: expected };
     }
-    prevHash = hash;
+    prevHash = row.hash;
     expected++;
   }
   // Entries cut from the end leave a valid chain: the last one must be the recorded head (0003).

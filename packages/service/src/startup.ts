@@ -94,7 +94,7 @@ export type StartOutcome =
       db: Db;
       schemaVersion: number;
       upgraded: Upgrade | null;
-      /** Null when the chain could not be read (reported, not fatal: AC-403 is US4). */
+      /** Null only when there is no schema yet; an unreadable chain is a failed check (checkChainAtStart). */
       chain: ChainCheck | null;
     }
   | {
@@ -440,11 +440,7 @@ export async function startStore(file: string, options: StartOptions): Promise<S
   let chain: ChainCheck | null = null;
   if (current > 0) {
     await yieldToRequests();
-    try {
-      chain = verifyChain(ro);
-    } catch {
-      chain = null;
-    }
+    chain = checkChainAtStart(ro);
   }
 
   if (current === latest) {
@@ -613,5 +609,18 @@ function safeVersion(db: Db): number | null {
     return db.pragma('user_version', { simple: true }) as number;
   } catch {
     return null;
+  }
+}
+
+/**
+ * The audit chain check at start (AC-403). A chain that cannot be read is reported as failed from
+ * its first entry: the owner is warned and the store still opens (T071 review: a throw used to count
+ * as a pass).
+ */
+export function checkChainAtStart(db: Db): ChainCheck {
+  try {
+    return verifyChain(db);
+  } catch {
+    return { ok: false, lastSeq: 0, firstBadSeq: 1 };
   }
 }
