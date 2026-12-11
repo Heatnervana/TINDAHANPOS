@@ -9,6 +9,7 @@
     "src/preload",
     "src/service",
     "src/build-info.d.ts",
-    "src/renderer/wording.test.ts"
+    "src/renderer/wording.test.ts",
+    "src/renderer/styles/contrast.test.ts"
   ]
 }

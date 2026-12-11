@@ -6,5 +6,5 @@
     "types": ["vite/client"]
   },
   "include": ["src/renderer", "src/build-info.d.ts", "src/preload/api.d.ts"],
-  "exclude": ["src/renderer/wording.test.ts"]
+  "exclude": ["src/renderer/wording.test.ts", "src/renderer/styles/contrast.test.ts"]
 }

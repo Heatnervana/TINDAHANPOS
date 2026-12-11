@@ -22,13 +22,18 @@ export function RecoveryCode({
   return (
     <Screen title={title}>
       <p>{intro}</p>
-      <p
-        className="rounded-well border border-rule bg-paper-2 px-4 py-5 text-center font-[Consolas,monospace] text-[28px] font-semibold tabular-nums text-ink"
-        data-testid="recovery-code"
-        aria-label={`Recovery code ${code.split('').join(' ')}`}
-      >
-        {code}
-      </p>
+      {/* Screen readers get the code one character at a time; the paragraph role may not be named
+          with aria-label (review a11y-10). */}
+      <div className="rounded-well border border-rule bg-paper-2 px-4 py-5 text-center">
+        <span className="sr-only">Recovery code: {code.split('').join(' ')}</span>
+        <span
+          aria-hidden="true"
+          className="font-[Consolas,monospace] text-[28px] font-semibold tabular-nums text-ink"
+          data-testid="recovery-code"
+        >
+          {code}
+        </span>
+      </div>
       <p className="text-label text-muted">It is shown only this once.</p>
       <label className="flex items-start gap-3">
         <input

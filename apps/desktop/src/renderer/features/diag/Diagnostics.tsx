@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { manilaBusinessTime } from '@tindahanpos/domain';
 import { errorText, Intent, query } from '../../lib/pos.ts';
-import { Button, Message } from '../../ui/controls.tsx';
+import { Button, Message, Status } from '../../ui/controls.tsx';
 import { sizeText } from '../settings/size-text.ts';
 
 export interface DiagSummary {
@@ -103,19 +103,11 @@ export function Diagnostics({ storeOpen = true }: { storeOpen?: boolean }) {
         A support file helps your support person find a problem. It holds versions, recent logs and
         check results. It never holds passwords, PINs, recovery codes or sales.
       </p>
-      {busy && (
-        <p role="status" aria-busy="true">
-          Saving the support file…
-        </p>
-      )}
-      {message &&
-        (message.ok ? (
-          <p role="status" data-testid="diag-result">
-            {message.text}
-          </p>
-        ) : (
-          <Message>{message.text}</Message>
-        ))}
+      <Status
+        text={busy ? 'Saving the support file…' : message?.ok ? message.text : null}
+        {...(!busy && message?.ok ? { testId: 'diag-result' } : {})}
+      />
+      {!busy && message && !message.ok && <Message>{message.text}</Message>}
       <div>
         <Button disabled={busy} onClick={() => void exportBundle()} data-testid="diag-export">
           {busy ? 'Saving…' : 'Save a support file…'}

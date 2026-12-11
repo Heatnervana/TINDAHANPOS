@@ -326,7 +326,9 @@ export function App() {
           <Screen title="TindahanPOS">
             <p>{view.text}</p>
             <div>
-              <Button onClick={showStatus}>Try again</Button>
+              <Button onClick={showStatus} autoFocus>
+                Try again
+              </Button>
             </div>
           </Screen>
         );

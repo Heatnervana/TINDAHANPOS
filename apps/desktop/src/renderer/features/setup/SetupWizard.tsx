@@ -199,12 +199,14 @@ export function SetupWizard({
               type="password"
               hint="At least 8 characters, and not the same as the username."
               autoComplete="new-password"
+              maxLength={128}
               {...field('password')}
             />
             <TextField
               label="Type the password again"
               type="password"
               autoComplete="new-password"
+              maxLength={128}
               {...field('confirm')}
             />
           </>

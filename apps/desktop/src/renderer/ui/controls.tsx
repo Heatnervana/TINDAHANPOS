@@ -1,7 +1,9 @@
 // Shared controls from DESIGN.md: 44px buttons (hit target), 40px fields with a 1px rule, the error
 // under the field with an icon and text (never colour alone).
 import {
+  useEffect,
   useId,
+  useRef,
   type ComponentProps,
   type InputHTMLAttributes,
   type ReactNode,
@@ -69,7 +71,7 @@ export function TextField({ label, hint, error, inputRef, className = '', ...inp
         ref={inputRef}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`h-10 rounded-control border bg-paper px-3 text-ink ${error ? 'border-danger' : 'border-rule'}`}
+        className={`h-10 rounded-control border bg-paper px-3 text-ink ${error ? 'border-danger' : 'border-field'}`}
         {...input}
       />
       {hint && (
@@ -82,6 +84,30 @@ export function TextField({ label, hint, error, inputRef, className = '', ...inp
   );
 }
 
+/**
+ * A polite status region that stays in the page, so a change of its text is announced; a region
+ * added together with its text is often missed (review a11y-5). Hidden while it has nothing to say.
+ */
+export function Status({
+  text,
+  testId,
+  className = '',
+}: {
+  text: string | null | undefined;
+  testId?: string;
+  className?: string;
+}) {
+  return (
+    <p
+      role="status"
+      data-testid={text ? testId : undefined}
+      className={text ? className : 'sr-only'}
+    >
+      {text ?? ''}
+    </p>
+  );
+}
+
 export function Screen({
   title,
   children,
@@ -91,13 +117,26 @@ export function Screen({
   children: ReactNode;
   wide?: boolean;
 }) {
+  // A new screen with nothing focused (after sign-out, Back, …) puts focus on its heading, so the
+  // keyboard starts here and a screen reader says where it is (review a11y-6). Children that focus a
+  // field on mount have done so already: their effects run first.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const at = document.activeElement;
+    if (!at || at === document.body) heading.current?.focus();
+  }, []);
   return (
     <main className="flex flex-1 justify-center overflow-y-auto px-6 py-10">
       <section
         className={`flex w-full flex-col gap-6 ${wide ? 'max-w-2xl' : 'max-w-lg'}`}
         aria-labelledby="screen-title"
       >
-        <h1 id="screen-title" className="font-display text-heading font-bold text-ink">
+        <h1
+          id="screen-title"
+          ref={heading}
+          tabIndex={-1}
+          className="font-display text-heading font-bold text-ink"
+        >
           {title}
         </h1>
         {children}

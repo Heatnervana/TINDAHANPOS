@@ -10,6 +10,7 @@ colors:
   muted: "oklch(44% 0 0)"
   rule: "oklch(89% 0.004 100)"
   rule-2: "oklch(93.5% 0.003 100)"
+  field: "oklch(62% 0 0)"
   accent: "oklch(50% 0.095 188)"
   accent-ink: "oklch(99.5% 0.003 100)"
   accent-soft: "oklch(93% 0.05 190)"
@@ -143,7 +144,7 @@ Radius 10px on controls and inputs, 12px on wells, pills on state tags. Hairline
 - Each button that has a keyboard shortcut shows it as a quiet suffix chip (e.g. `Pay  F12`). This is a hint, not a function-key bar.
 - Hit target ≥ 44px. Checkout actions are 48–56px for touch-capable tills.
 ### Inputs / Fields
-40px, a 1px `rule` border, and a 2px teal **focus ring with a 2px offset**, always visible. The error message sits under the field in `danger-soft-ink` with an icon and text, never colour alone.
+40px, a 1px `field` border (3:1 or more against `paper` and `paper-2`, WCAG 1.4.11; added 2026-12-11 after the S1 accessibility review, while token values are still PROPOSED), and a 2px teal **focus ring with a 2px offset**, always visible. The error message sits under the field in `danger-soft-ink` with an icon and text, never colour alone.
 ### Ledger rows (cart, sale lines)
 Name (600) · unit/qty · unit price · line total, all right-aligned in tabular numerals. The selected row has a `accent-soft` background. A removed or voided line is struck through and kept visible until the sale ends.
 ### Tags

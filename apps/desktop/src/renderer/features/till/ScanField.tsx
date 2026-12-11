@@ -139,7 +139,7 @@ export function ScanField({
         aria-expanded={matches.length > 0}
         aria-controls="scan-matches"
         aria-activedescendant={matches[active] ? `match-${matches[active].productId}` : undefined}
-        className="h-12 rounded-control border border-rule bg-paper px-3 text-figure text-ink"
+        className="h-12 rounded-control border border-field bg-paper px-3 text-figure text-ink"
       />
       {message && <Message>{message}</Message>}
       {matches.length > 0 && (

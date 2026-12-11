@@ -12,7 +12,7 @@ import {
   type SignedIn,
   type UserSummary,
 } from '../../lib/pos.ts';
-import { Button, Message, Screen, TextField } from '../../ui/controls.tsx';
+import { Button, Message, Screen, Status, TextField } from '../../ui/controls.tsx';
 import { AskManager } from '../override/AskManager.tsx';
 import { EVENT_TEXT } from './event-text.ts';
 
@@ -125,6 +125,7 @@ export function AuditScreen({
     key: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dateError, setDateError] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ filter: Filter; text: string } | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -173,10 +174,12 @@ export function AuditScreen({
 
   function apply(ev: FormEvent) {
     ev.preventDefault();
+    // The error is tied to the "From" field (review a11y-7).
     if (form.fromDate && form.toDate && form.fromDate > form.toDate) {
-      setError('The first day must not be after the last day.');
+      setDateError('The first day must not be after the last day.');
       return;
     }
+    setDateError(null);
     setNote(null);
     const filter = toFilter(form);
     if (viewer) void load({ filter }, 0);
@@ -238,7 +241,13 @@ export function AuditScreen({
           className="grid grid-cols-2 gap-4 md:grid-cols-4"
           data-testid="audit-filter"
         >
-          <TextField label="From (Manila date)" type="date" max={today} {...field('fromDate')} />
+          <TextField
+            label="From (Manila date)"
+            type="date"
+            max={today}
+            error={dateError ?? undefined}
+            {...field('fromDate')}
+          />
           <TextField label="To (Manila date)" type="date" max={today} {...field('toDate')} />
           <Select label="Person" {...field('userId')} testId="audit-user">
             <option value="">Anyone</option>
@@ -298,14 +307,19 @@ export function AuditScreen({
         />
       )}
 
-      {note &&
-        (note.ok ? (
-          <p role="status" data-testid="audit-note">
-            {note.text}
-          </p>
-        ) : (
-          <Message>{note.text}</Message>
-        ))}
+      <Status text={note?.ok ? note.text : null} testId="audit-note" />
+      {note && !note.ok && <Message>{note.text}</Message>}
+      {/* What "Show" found, said once per answer (review a11y-5). */}
+      <Status
+        className="sr-only"
+        text={
+          result
+            ? result.entries.length === 0
+              ? 'Nothing was recorded for this filter.'
+              : `${result.entries.length} ${result.entries.length === 1 ? 'entry' : 'entries'} shown, page ${page + 1}.`
+            : null
+        }
+      />
       {error && <Message>{error}</Message>}
       {shown?.approvalId && (
         <p className="text-label text-muted">
@@ -363,7 +377,7 @@ function Select({
       <select
         id={id}
         data-testid={testId}
-        className="h-10 rounded-control border border-rule bg-paper px-3 text-ink"
+        className="h-10 rounded-control border border-field bg-paper px-3 text-ink"
         {...select}
       >
         {children}

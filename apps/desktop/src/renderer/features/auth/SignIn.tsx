@@ -9,7 +9,7 @@ import {
   type SignedIn,
   type UserSummary,
 } from '../../lib/pos.ts';
-import { Button, Message, Screen } from '../../ui/controls.tsx';
+import { Button, Message, Screen, Status } from '../../ui/controls.tsx';
 import { ForgotOwner } from './ForgotOwner.tsx';
 import { SecretEntry } from './SecretEntry.tsx';
 
@@ -142,21 +142,19 @@ export function SignIn({
   const back = () => {
     setPicked(null);
     setError(null);
+    // The focused PIN field goes away: start again from the heading (review a11y-6).
+    setTimeout(() => document.getElementById('screen-title')?.focus(), 0);
   };
 
   if (forgot) return <ForgotOwner onDone={() => setForgot(false)} />;
 
   return (
     <Screen title={storeName} wide>
-      {notice && (
-        <p
-          className="rounded-well bg-warning-soft px-4 py-3 text-warning-soft-ink"
-          role="status"
-          data-testid="session-notice"
-        >
-          {notice}
-        </p>
-      )}
+      <Status
+        text={notice}
+        testId="session-notice"
+        className="rounded-well bg-warning-soft px-4 py-3 text-warning-soft-ink"
+      />
       {picked ? (
         <SecretEntry
           key={`${picked.userId}-${tries}`}

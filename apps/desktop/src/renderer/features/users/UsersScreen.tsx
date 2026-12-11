@@ -2,7 +2,7 @@
 // resets secrets; a manager resets cashier PINs only. The service checks every one of these again.
 import { displayName as displayNameRule, username as usernameRule } from '@tindahanpos/contracts';
 import { secretIssue, secretKindOf } from '@tindahanpos/domain';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   errorText,
   Intent,
@@ -49,6 +49,22 @@ export function UsersScreen({
   const [panel, setPanel] = useState<Panel>({ kind: 'none' });
   const [done, setDone] = useState<string | null>(null);
 
+  // A panel opens from a button; when it closes, focus goes back there (review a11y-6). "Add a
+  // person" is hidden while its panel is open, so it is found again by its test id.
+  const opener = useRef<HTMLElement | null>(null);
+  const open = (next: Panel) => {
+    opener.current = document.activeElement as HTMLElement | null;
+    setPanel(next);
+  };
+  useEffect(() => {
+    if (panel.kind !== 'none' || !opener.current) return;
+    const to = opener.current.isConnected
+      ? opener.current
+      : document.querySelector<HTMLElement>('[data-testid="add-user"]');
+    opener.current = null;
+    to?.focus();
+  }, [panel]);
+
   useEffect(() => {
     let live = true;
     const load = owner
@@ -83,14 +99,12 @@ export function UsersScreen({
 
   return (
     <Screen title={owner ? 'People' : 'Cashier PINs'} wide>
-      {done && (
-        <p role="status" data-testid="users-done">
-          {done}
-        </p>
-      )}
+      <p role="status" data-testid="users-done" className={done ? '' : 'sr-only'}>
+        {done ?? ''}
+      </p>
       {owner && panel.kind === 'none' && (
         <div>
-          <Button onClick={() => setPanel({ kind: 'add' })} data-testid="add-user">
+          <Button onClick={() => open({ kind: 'add' })} data-testid="add-user">
             Add a person
           </Button>
         </div>
@@ -147,16 +161,14 @@ export function UsersScreen({
               </span>
               <span className="flex gap-2">
                 {owner && p.active && (
-                  <Button variant="secondary" onClick={() => setPanel({ kind: 'edit', person: p })}>
-                    Edit
+                  <Button variant="secondary" onClick={() => open({ kind: 'edit', person: p })}>
+                    Edit<span className="sr-only"> {p.displayName}</span>
                   </Button>
                 )}
                 {p.active && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setPanel({ kind: 'reset', person: p })}
-                  >
+                  <Button variant="secondary" onClick={() => open({ kind: 'reset', person: p })}>
                     {p.secretKind === 'pin' ? 'Reset PIN' : 'Reset password'}
+                    <span className="sr-only"> for {p.displayName}</span>
                   </Button>
                 )}
                 {owner && p.userId !== me.user.userId && (
@@ -235,7 +247,7 @@ function AddPerson({ onCancel, onDone }: { onCancel: () => void; onDone: (t: str
   return (
     <Panel title="Add a person">
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
-        <TextField label="Name" autoFocus {...set('displayName')} />
+        <TextField label="Name" autoFocus maxLength={60} {...set('displayName')} />
         <TextField label="Username" autoComplete="off" {...set('username')} />
         <div className="flex flex-col gap-1">
           <label htmlFor="new-role" className="text-label text-muted">
@@ -243,7 +255,7 @@ function AddPerson({ onCancel, onDone }: { onCancel: () => void; onDone: (t: str
           </label>
           <select
             id="new-role"
-            className="h-10 rounded-control border border-rule bg-paper px-3 text-ink"
+            className="h-10 rounded-control border border-field bg-paper px-3 text-ink"
             value={v.role}
             onChange={(e) =>
               setV((o) => ({ ...o, role: e.target.value as Role, secret: '', confirm: '' }))
@@ -324,6 +336,7 @@ function EditPerson({
         <TextField
           label="Name"
           autoFocus
+          maxLength={60}
           value={name}
           error={error}
           onChange={(e) => setName(e.target.value)}
@@ -335,7 +348,7 @@ function EditPerson({
             </label>
             <select
               id="edit-role"
-              className="h-10 rounded-control border border-rule bg-paper px-3 text-ink"
+              className="h-10 rounded-control border border-field bg-paper px-3 text-ink"
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
             >
@@ -458,14 +471,14 @@ function ActiveToggle({ person, onDone }: { person: Person; onDone: (t: string) 
   if (!person.active) {
     return (
       <Button variant="secondary" onClick={() => void toggle()}>
-        Turn on
+        Turn on<span className="sr-only"> {person.displayName}</span>
       </Button>
     );
   }
   if (!confirming) {
     return (
       <Button variant="secondary" onClick={() => setConfirming(true)}>
-        Turn off
+        Turn off<span className="sr-only"> {person.displayName}</span>
       </Button>
     );
   }

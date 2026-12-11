@@ -2,7 +2,7 @@
 // their name, types their own password and a reason; the service checks them and returns a one-use
 // approval for exactly this payload (60 s). The approver is never signed in. Reused by later slices
 // (voids, refunds, price overrides, cash adjustments).
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { approvalHash } from '../../lib/approval.ts';
 import { errorText, Intent, sendOnce, ROLE_TEXT, type UserSummary } from '../../lib/pos.ts';
 import { Button, Message, TextField } from '../../ui/controls.tsx';
@@ -19,6 +19,8 @@ export interface AskManagerProps {
   requesterId: string;
   onApproved: (approvalId: string) => void;
   onCancelled: () => void;
+  /** Where focus goes when the prompt closes, if the button that opened it is gone. */
+  returnFocus?: () => HTMLElement | null;
 }
 
 export function AskManager(props: AskManagerProps) {
@@ -58,15 +60,34 @@ export function AskManager(props: AskManagerProps) {
     props.onApproved(approvalId);
   };
 
-  // Focus moves into the prompt, so Escape and the keyboard reach it at once.
+  // Focus moves into the prompt, so Escape and the keyboard reach it at once. When it closes, focus
+  // goes back to the button that opened it (review a11y-4).
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const returnFocus = useRef(props.returnFocus);
+  useEffect(() => {
+    box.current?.focus();
+    const fallback = returnFocus.current;
+    return () => {
+      setTimeout(() => {
+        const to = opener?.isConnected ? opener : (fallback?.() ?? null);
+        to?.focus();
+      }, 0);
+    };
+  }, [opener]);
+  // "Someone else" removes the focused form: keep focus in the prompt.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (approver) picked.current = true;
+    else if (picked.current) box.current?.focus();
+  }, [approver]);
 
   return (
     <div
       ref={box}
       tabIndex={-1}
       role="dialog"
+      aria-modal="true"
       aria-labelledby="ask-manager-title"
       className="flex flex-col gap-4 rounded-well border border-ink bg-paper-2 p-4 focus:outline-none"
       data-testid="ask-manager"
@@ -74,7 +95,7 @@ export function AskManager(props: AskManagerProps) {
         if (e.key === 'Escape') {
           e.preventDefault();
           cancel();
-        }
+        } else if (e.key === 'Tab') trapTab(e, box.current);
       }}
     >
       <h2 id="ask-manager-title" className="text-body font-semibold text-ink">
@@ -114,6 +135,30 @@ export function AskManager(props: AskManagerProps) {
       )}
     </div>
   );
+}
+
+/** Keeps Tab and Shift+Tab inside the prompt (DESIGN.md: the override traps focus). */
+function trapTab(e: KeyboardEvent, box: HTMLElement | null) {
+  if (!box) return;
+  const stops = [
+    ...box.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter((el) => el.offsetParent !== null);
+  const first = stops[0];
+  const last = stops.at(-1);
+  if (!first || !last) {
+    e.preventDefault();
+    return;
+  }
+  const at = document.activeElement;
+  if (e.shiftKey && (at === first || at === box)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 function ApproveForm({

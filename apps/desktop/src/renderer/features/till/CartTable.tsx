@@ -156,7 +156,7 @@ function Quantity({
               commit();
             }
           }}
-          className={`h-10 w-24 rounded-control border bg-paper px-2 text-right tabular-nums ${error ? 'border-danger' : 'border-rule'}`}
+          className={`h-10 w-24 rounded-control border bg-paper px-2 text-right tabular-nums ${error ? 'border-danger' : 'border-field'}`}
         />
         <span className="text-label text-muted">{UNIT_TEXT[unit]}</span>
       </div>

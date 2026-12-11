@@ -5,7 +5,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, Intent, query, type SignedIn } from '../../lib/pos.ts';
 import { secretIssue } from '@tindahanpos/domain';
-import { Button, Message, Screen, TextField } from '../../ui/controls.tsx';
+import { Button, Message, Screen, Status, TextField } from '../../ui/controls.tsx';
 import { AskManager } from '../override/AskManager.tsx';
 import { RecoveryCode } from '../setup/RecoveryCode.tsx';
 import { Diagnostics } from '../diag/Diagnostics.tsx';
@@ -119,13 +119,12 @@ function useSave() {
     setMessage(r.ok ? { ok: true, text: okText } : { ok: false, text: errorText(r.error) });
     return r.ok;
   }
-  const feedback = message ? (
-    message.ok ? (
-      <p role="status">{message.text}</p>
-    ) : (
-      <Message>{message.text}</Message>
-    )
-  ) : null;
+  const feedback = (
+    <>
+      <Status text={message?.ok ? message.text : null} />
+      {message && !message.ok && <Message>{message.text}</Message>}
+    </>
+  );
   return { busy, save, feedback };
 }
 
@@ -288,6 +287,7 @@ function IdleForm({
             void save({ idleLockMinutes: asking, approvalId }, saved(asking));
           }}
           onCancelled={() => setAsking(null)}
+          returnFocus={() => document.querySelector<HTMLElement>('[data-testid="idle-save"]')}
         />
       </Section>
     );
@@ -306,7 +306,7 @@ function IdleForm({
         />
         {feedback}
         <div>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy} data-testid="idle-save">
             {busy ? 'Saving…' : allowed ? 'Save idle lock' : 'Ask a manager to save'}
           </Button>
         </div>
@@ -363,8 +363,8 @@ function OwnSecretForm({ me }: { me: SignedIn }) {
         {set('current', `Current ${what}`)}
         {set('next', pin ? 'New PIN (4 to 6 digits)' : 'New password (at least 8 characters)')}
         {set('confirm', `Type the new ${what} again`)}
-        {message &&
-          (message.ok ? <p role="status">{message.text}</p> : <Message>{message.text}</Message>)}
+        <Status text={message?.ok ? message.text : null} />
+        {message && !message.ok && <Message>{message.text}</Message>}
         <div>
           <Button type="submit" disabled={busy}>
             {busy ? 'Saving…' : `Change my ${what}`}
@@ -415,9 +415,9 @@ function RecoveryCodeSection({ onIssued }: { onIssued: (code: string) => void })
           maxLength={128}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          error={error ?? undefined}
           data-testid="reissue-password"
         />
-        {error && <Message>{error}</Message>}
         <div>
           <Button type="submit" variant="secondary" disabled={busy} data-testid="reissue-code">
             {busy ? 'Checking…' : 'Issue a new recovery code'}
@@ -459,19 +459,11 @@ function BackupSection() {
         Copies everything in this store to a folder you choose, such as a USB drive, and checks the
         copy. Keep the drive somewhere other than this PC.
       </p>
-      {busy && (
-        <p role="status" aria-busy="true">
-          Backing up… Keep the drive plugged in.
-        </p>
-      )}
-      {message &&
-        (message.ok ? (
-          <p role="status" data-testid="backup-result">
-            {message.text}
-          </p>
-        ) : (
-          <Message>{message.text}</Message>
-        ))}
+      <Status
+        text={busy ? 'Backing up… Keep the drive plugged in.' : message?.ok ? message.text : null}
+        {...(!busy && message?.ok ? { testId: 'backup-result' } : {})}
+      />
+      {!busy && message && !message.ok && <Message>{message.text}</Message>}
       <div>
         <Button disabled={busy} onClick={() => void backUp()} data-testid="backup-now">
           {busy ? 'Backing up…' : 'Back up now…'}

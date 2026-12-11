@@ -2,7 +2,7 @@
 // the pad's buttons are for touch screens and are skipped by Tab, so the keyboard path stays short.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { UserSummary } from '../../lib/pos.ts';
-import { Button, Message, TextField } from '../../ui/controls.tsx';
+import { Button, TextField } from '../../ui/controls.tsx';
 
 const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
@@ -35,10 +35,12 @@ export function SecretEntry({
     ev.preventDefault();
     if (secret.length > 0 && !busy) onSubmit(secret);
   };
-  const press = (digit: string) => {
-    setSecret((s) => (s.length < 6 ? s + digit : s));
+  // Every pad key leaves focus in the field (review a11y-9): typing and Enter keep working.
+  const pad = (change: (s: string) => string) => {
+    setSecret(change);
     field.current?.focus();
   };
+  const press = (digit: string) => pad((s) => (s.length < 6 ? s + digit : s));
 
   return (
     <form
@@ -61,17 +63,17 @@ export function SecretEntry({
         inputRef={field}
         value={secret}
         onChange={(e) => setSecret(pin ? e.target.value.replace(/\D/g, '') : e.target.value)}
+        error={error ?? undefined}
         data-testid="secret"
       />
-      {error && <Message>{error}</Message>}
       {pin && (
         <div className="grid w-64 grid-cols-3 gap-2" aria-hidden="true">
           {PAD.map((d) => (
             <PadKey key={d} label={d} onPress={() => press(d)} />
           ))}
-          <PadKey label="Clear" onPress={() => setSecret('')} />
+          <PadKey label="Clear" onPress={() => pad(() => '')} />
           <PadKey label="0" onPress={() => press('0')} />
-          <PadKey label="Del" onPress={() => setSecret((s) => s.slice(0, -1))} />
+          <PadKey label="Del" onPress={() => pad((s) => s.slice(0, -1))} />
         </div>
       )}
       <div className="flex gap-3">
@@ -93,6 +95,7 @@ function PadKey({ label, onPress }: { label: string; onPress: () => void }) {
     <button
       type="button"
       tabIndex={-1}
+      onMouseDown={(e) => e.preventDefault()}
       onClick={onPress}
       className="h-14 rounded-control border border-rule bg-paper-2 text-heading font-semibold text-ink tabular-nums hover:bg-paper-3"
     >

@@ -5,7 +5,7 @@ import { Screen } from '../../ui/controls.tsx';
 export function Starting() {
   return (
     <Screen title="Opening the store">
-      <div role="status" aria-busy="true" data-testid="starting" className="flex flex-col gap-4">
+      <div role="status" data-testid="starting" className="flex flex-col gap-4">
         <p>
           TindahanPOS is checking the store. After an app update it also makes a safety copy and
           updates the data, which can take a few minutes.
