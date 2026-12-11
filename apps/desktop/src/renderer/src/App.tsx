@@ -14,6 +14,9 @@ import { Starting } from '../features/startup/Starting.tsx';
 import { StoreProblem } from '../features/startup/StoreProblem.tsx';
 import { Welcome } from '../features/setup/Welcome.tsx';
 import { UsersScreen, type MeChange } from '../features/users/UsersScreen.tsx';
+import { TillScreen } from '../features/till/TillScreen.tsx';
+import { ProductsScreen } from '../features/products/ProductsScreen.tsx';
+import { DaySummaryScreen } from '../features/day/DaySummaryScreen.tsx';
 import {
   errorText,
   hasSession,
@@ -53,7 +56,7 @@ type View =
   | { kind: 'setup' }
   | { kind: 'recoveryCode'; code: string; status: AppStatus | null };
 
-type Page = 'home' | 'users' | 'audit' | 'settings';
+type Page = 'home' | 'products' | 'day' | 'users' | 'audit' | 'settings';
 
 interface Auth {
   me: SignedIn;
@@ -296,7 +299,9 @@ export function App() {
           <span className="font-semibold text-ink">{me.user.displayName}</span> ·{' '}
           {ROLE_TEXT[me.user.role]}
         </span>
-        {nav('home', 'Home')}
+        {nav('home', can('sale.sell') ? 'Till' : 'Home')}
+        {can('catalog.manage') && nav('products', 'Products')}
+        {can('day.summary') && nav('day', 'Day summary')}
         {(can('user.manage') || can('user.resetCashierPin')) && nav('users', 'People')}
         {nav('audit', 'Audit history')}
         {nav('settings', 'Settings')}
@@ -378,6 +383,8 @@ export function App() {
           return <LockScreen locked={auth.me} training={training} onUnlocked={signedIn} />;
         }
         if (page === 'users') return <UsersScreen me={auth.me} onMeChanged={meChanged} />;
+        if (page === 'products') return <ProductsScreen />;
+        if (page === 'day') return <DaySummaryScreen />;
         if (page === 'audit') {
           return <AuditScreen me={auth.me} onIntegrityChecked={() => void refresh()} />;
         }
@@ -397,11 +404,30 @@ export function App() {
             />
           );
         }
+        if (auth.me.permissions.includes('sale.sell')) {
+          // The till is the home page; a new person or an unlock mounts it afresh (R-208, FR-029).
+          return (
+            <div className="flex min-h-0 flex-1 flex-col" data-testid="home">
+              {codeAlreadyShown && (
+                <p
+                  className="bg-warning-soft px-6 py-2 text-warning-soft-ink"
+                  data-testid="code-already-shown"
+                >
+                  The recovery code for this store was already issued and is not shown again. If you
+                  did not write it down, get a new code in Settings → Recovery code.
+                </p>
+              )}
+              <TillScreen
+                key={`${auth.me.user.userId}-${auth.me.session.token}`}
+                me={auth.me}
+                storeName={storeName}
+              />
+            </div>
+          );
+        }
         return (
           <Screen title={storeName}>
-            <p data-testid="home">
-              Signed in as {auth.me.user.displayName}. Selling arrives in the next builds.
-            </p>
+            <p data-testid="home">Signed in as {auth.me.user.displayName}.</p>
             {codeAlreadyShown && (
               <p data-testid="code-already-shown">
                 The recovery code for this store was already issued and is not shown again. If you

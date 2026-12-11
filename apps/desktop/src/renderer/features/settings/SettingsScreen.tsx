@@ -10,6 +10,7 @@ import { AskManager } from '../override/AskManager.tsx';
 import { RecoveryCode } from '../setup/RecoveryCode.tsx';
 import { Diagnostics } from '../diag/Diagnostics.tsx';
 import { sizeText } from './size-text.ts';
+import { PrinterSection, SalesTaxSection } from './SalesSettings.tsx';
 
 interface Settings {
   business: {
@@ -81,6 +82,8 @@ export function SettingsScreen({
           requesterId={me.user.userId}
         />
       )}
+      {can('settings.sales') && <SalesTaxSection />}
+      {can('printer.configure') && <PrinterSection />}
       {can('backup.now') && <BackupSection />}
       {me.user.role === 'owner' && !training && <RecoveryCodeSection onIssued={setNewCode} />}
       <OwnSecretForm me={me} />

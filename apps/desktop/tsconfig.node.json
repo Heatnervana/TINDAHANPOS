@@ -8,6 +8,7 @@
     "src/main",
     "src/preload",
     "src/service",
-    "src/build-info.d.ts"
+    "src/build-info.d.ts",
+    "src/renderer/wording.test.ts"
   ]
 }

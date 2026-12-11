@@ -115,7 +115,8 @@ test('the owner changes the business name and the idle lock in Settings (T042c)'
     await page.keyboard.press('Enter');
     await expect(page.getByText('The screen now locks after 10 idle minutes.')).toBeVisible();
     await expect(page.getByTestId('idle-minutes')).toHaveValue('10');
-    await tabTo(page, page.getByRole('button', { name: 'Home' }));
+    // S2: for someone who sells, the home page is the till.
+    await tabTo(page, page.getByRole('button', { name: 'Till' }));
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Aling Nena Store' })).toBeVisible();
   } finally {

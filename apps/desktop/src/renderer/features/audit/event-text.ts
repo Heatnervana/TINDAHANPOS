@@ -40,4 +40,13 @@ export const EVENT_TEXT: Record<string, string> = {
   'recovery_mode.entered': 'Recovery mode started',
   'clock.anomaly': 'PC clock changed',
   'service.restarted': 'TindahanPOS restarted',
+  // S2 First Sale
+  'product.created': 'Product added',
+  'product.updated': 'Product changed',
+  'shift.opened': 'Shift opened',
+  'shift.closed': 'Shift closed',
+  'sale.completed': 'Sale completed',
+  'receipt.reprinted': 'Receipt reprinted',
+  'print.failed': 'Receipt did not print',
+  'print.unknown': 'Receipt may not have printed',
 };

@@ -2,7 +2,7 @@
 // retryable failure reuses it (the service then never repeats the effect), anything else gets a new one.
 // While someone is signed in, every request carries the session token (kept in memory only).
 import { newUuidV7, type CommandError, type ResponseEnvelope } from '@tindahanpos/contracts';
-import { canonicalJson } from '@tindahanpos/domain';
+import { canonicalJson, formatPeso, manilaBusinessTime } from '@tindahanpos/domain';
 
 export type Outcome<T> = { ok: true; result: T } | { ok: false; error: CommandError };
 
@@ -177,6 +177,42 @@ export function errorText(error: CommandError): string {
       return 'That recovery code does not work. Check each character and try again.';
     case 'APPROVAL_INVALID':
       return 'The approval does not match this change. Ask again.';
+    // S2 First Sale (spec FR-060: say what happened and what to do)
+    case 'NOT_FOUND':
+      return 'That record was not found. Refresh and try again.';
+    case 'BARCODE_TAKEN': {
+      const name = error.details?.['productName'];
+      return `This barcode is already used${typeof name === 'string' ? ` by ${name}` : ''}. Use another code or change that product first.`;
+    }
+    case 'OPENING_STOCK_LOCKED':
+      return 'Opening stock can only be entered before the product has any stock movement.';
+    case 'SHIFT_ALREADY_OPEN': {
+      const name = error.details?.['name'];
+      const at = error.details?.['openedUtc'];
+      const since =
+        typeof at === 'string' ? ` since ${manilaBusinessTime(Date.parse(at)).slice(11, 16)}` : '';
+      return `A shift is already open${typeof name === 'string' ? ` (${name}${since})` : ''}. Close it first.`;
+    }
+    case 'SHIFT_CLOSED':
+      return 'This shift is already closed.';
+    case 'NO_OPEN_SHIFT':
+      return 'There is no open shift. Open a shift first, then complete the sale.';
+    case 'SHIFT_NOT_YOURS':
+      return 'This shift belongs to someone else. They must close it before you can sell.';
+    case 'SHIFT_CHANGED':
+      return 'The shift changed while you were selling. Check the shift, then complete the sale again.';
+    case 'PRICE_CHANGED':
+      return 'A price changed while you were selling. The cart now shows the new prices. Check the total and complete the sale again.';
+    case 'PRODUCT_INACTIVE':
+      return 'A product in the cart was turned off. Remove it, then complete the sale again.';
+    case 'TOTAL_CHANGED': {
+      const net = error.details?.['net'];
+      return `The total changed${typeof net === 'number' ? ` to ${formatPeso(net)}` : ''} (a setting or product changed). Check it with the customer and complete the sale again.`;
+    }
+    case 'PAYMENT_SHORT':
+      return 'The payment is less than the total. Enter more cash or another payment.';
+    case 'PRINT_NOT_RETRYABLE':
+      return 'This receipt cannot be printed again as an original. Use Reprint instead.';
     default:
       return error.message;
   }
