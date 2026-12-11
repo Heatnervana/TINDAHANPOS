@@ -87,3 +87,9 @@ Startup checks timed alone on the same store (3 runs, while other work ran): `qu
 | T072 | T027b power-off runs and SPK-03 (T076) on the ENV-A VM |
 | T074 | 3 non-technical testers on ENV-B |
 | T075 | ENV-A clean install, quickstart end to end, release evidence rows |
+
+## Checks run (2026-12-11, after all Phase 11 changes)
+- `npm run verify`: 66 files, 657 passed, 3 todo.
+- `npm run e2e`: 28 tests; 1 failed (the backup message wording, see T069a) and passed after the fix, then `s1-a11y.spec.ts` was added and passed.
+- `npm run fault`: 38 passed (788 s).
+- Perf harness: commands within target; cold start fails SC-002 (above).
